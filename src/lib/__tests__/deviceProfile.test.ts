@@ -40,11 +40,22 @@ function h264Only() {
   browser((type) => (type.includes('avc1') ? 'probably' : ''), undefined)
 }
 
+/** Desktop Chrome: Opus and FLAC in MP4, and no Dolby of any kind. */
+function chromeLike() {
+  browser(() => 'probably', { isTypeSupported: (t: string) => !/ac-3|ec-3/.test(t) })
+}
+
+/** Safari, which is the other way round on Dolby. */
+function safariLike() {
+  browser(() => 'probably', { isTypeSupported: (t: string) => !/opus/.test(t) })
+}
+
 type Profile = {
   Container?: string
   Type?: string
   Protocol?: string
   VideoCodec?: string
+  AudioCodec?: string
 }
 
 const hlsVideo = (profiles: Profile[]) =>
@@ -117,6 +128,70 @@ describe('the HLS transcoding profiles', () => {
     for (const profile of deviceProfile().TranscodingProfiles as Profile[]) {
       expect(codecsOf(profile)).not.toContain('av1')
       expect(codecsOf(profile)).not.toContain('hevc')
+    }
+  })
+})
+
+/*
+  The same mistake, one field across. `AudioCodec` was the fixed string
+  'aac,mp3' on both HLS profiles, so a library encoded in anything else had
+  its audio re-encoded on every play — ffmpeg started, the viewer waited for
+  it, and the server spent CPU turning Opus into AAC for a browser that
+  decodes Opus natively. Every playback measured against the library this was
+  written for came back `TranscodeReasons=AudioCodecNotSupported`.
+*/
+const audioOf = (p: Profile | undefined) => (p?.AudioCodec ?? '').split(',').filter(Boolean)
+
+const fmp4Of = (profiles: Profile[]) =>
+  hlsVideo(profiles).find((p) => p.Container === 'mp4')
+const tsOf = (profiles: Profile[]) => hlsVideo(profiles).find((p) => p.Container === 'ts')
+
+describe('the HLS audio codecs', () => {
+  it('offers Opus in fMP4, so Opus audio is not re-encoded to reach a browser', () => {
+    chromeLike()
+    expect(audioOf(fmp4Of(deviceProfile().TranscodingProfiles))).toContain('opus')
+  })
+
+  it('never offers Opus in MPEG-TS, where it has no home', () => {
+    chromeLike()
+    expect(audioOf(tsOf(deviceProfile().TranscodingProfiles))).not.toContain('opus')
+  })
+
+  it('keeps AAC and MP3 unconditionally, probe or no probe', () => {
+    // These are what shipped and what works. A probe answering oddly on some
+    // browser must not be able to turn this fix into a regression.
+    h264Only()
+    const ts = audioOf(tsOf(deviceProfile().TranscodingProfiles))
+    expect(ts).toEqual(['aac', 'mp3'])
+  })
+
+  it('does not offer Dolby to a browser that cannot decode it', () => {
+    // Desktop Chrome ships no AC-3 or E-AC-3. Claiming otherwise buys a
+    // direct stream the browser then cannot play.
+    chromeLike()
+    const fmp4 = audioOf(fmp4Of(deviceProfile().TranscodingProfiles))
+    expect(fmp4).not.toContain('ac3')
+    expect(fmp4).not.toContain('eac3')
+  })
+
+  it('does offer it to one that can', () => {
+    safariLike()
+    const fmp4 = audioOf(fmp4Of(deviceProfile().TranscodingProfiles))
+    expect(fmp4).toContain('ac3')
+    expect(fmp4).toContain('eac3')
+    // ...and still asks before offering, rather than listing everything.
+    expect(fmp4).not.toContain('opus')
+  })
+
+  it('asks MSE rather than the media element, because MSE is what gets fed', () => {
+    // canPlayType answers for the <video> element. hls.js hands fMP4 segments
+    // to Media Source Extensions, which is a different support matrix — so a
+    // browser whose element says yes to everything and whose MSE says no to
+    // everything must end up with the unconditional pair and nothing else.
+    browser(() => 'probably', { isTypeSupported: () => false })
+    const fmp4 = deviceProfile().TranscodingProfiles as Profile[]
+    for (const p of fmp4) {
+      expect(audioOf(p)).not.toContain('opus')
     }
   })
 })
