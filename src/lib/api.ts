@@ -1937,6 +1937,50 @@ export function deviceProfile(opts: { renderPgs?: boolean } = {}) {
   const hlsFmp4Video = [...mp4Video]
   const hlsTsVideo = ['h264']
 
+  /*
+    ── And the same question asked about the audio ───────────────────────
+
+    `aac,mp3` was the whole list, so a library encoded in anything else had
+    its audio re-encoded on every single play. Measured against the library
+    this was written for, that is most of it: the files carry five OPUS
+    tracks apiece, and every playback came back from the server with
+    `TranscodeReasons=AudioCodecNotSupported` — ffmpeg started, the viewer
+    waited for it, and the server spent CPU turning Opus into AAC so the
+    browser could turn it back into sound it could already decode.
+
+    Opus in fMP4 is the specific gap. It is not a gap in MPEG-TS, where Opus
+    genuinely has no home, which is the same two-lists-not-one shape as the
+    video codecs above — so the additions go to the fMP4 list only and TS is
+    left exactly as it was.
+
+    Each addition is probed rather than assumed, because these are the codecs
+    where browsers really do differ: desktop Chrome has no AC-3 or E-AC-3 at
+    all, while Safari has both. `MediaSource.isTypeSupported` is the honest
+    question to ask, since MSE is literally what hls.js will hand them to —
+    `canPlayType` answers for the media element, which is not the path here.
+
+    `aac` and `mp3` stay unconditional. They are what shipped, they work, and
+    a probe that answered oddly on some browser would turn a fix into a
+    regression for everybody.
+  */
+  const FMP4_AUDIO_PROBES: Record<string, string> = {
+    opus: 'audio/mp4; codecs="opus"',
+    flac: 'audio/mp4; codecs="flac"',
+    alac: 'audio/mp4; codecs="alac"',
+    ac3: 'audio/mp4; codecs="ac-3"',
+    eac3: 'audio/mp4; codecs="ec-3"',
+  }
+  const hlsFmp4Audio = [
+    'aac',
+    'mp3',
+    ...Object.entries(FMP4_AUDIO_PROBES)
+      .filter(
+        ([, type]) => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type),
+      )
+      .map(([codec]) => codec),
+  ]
+  const hlsTsAudio = ['aac', 'mp3']
+
   return {
     MaxStreamingBitrate: 120_000_000,
     MaxStaticBitrate: 100_000_000,
@@ -1976,7 +2020,7 @@ export function deviceProfile(opts: { renderPgs?: boolean } = {}) {
             {
               Container: 'mp4',
               Type: 'Video',
-              AudioCodec: 'aac,mp3',
+              AudioCodec: hlsFmp4Audio.join(','),
               VideoCodec: hlsFmp4Video.join(','),
               Context: 'Streaming',
               Protocol: 'hls',
@@ -1989,7 +2033,7 @@ export function deviceProfile(opts: { renderPgs?: boolean } = {}) {
       {
         Container: 'ts',
         Type: 'Video',
-        AudioCodec: 'aac,mp3',
+        AudioCodec: hlsTsAudio.join(','),
         VideoCodec: hlsTsVideo.join(','),
         Context: 'Streaming',
         Protocol: 'hls',
