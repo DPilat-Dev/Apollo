@@ -1891,9 +1891,51 @@ export function deviceProfile(opts: { renderPgs?: boolean } = {}) {
     canPlay('video/mp4; codecs="hev1.1.6.L120.90"')
   const supportsAv1 = canPlay('video/mp4; codecs="av01.0.08M.08"')
   const supportsVp9 = canPlay('video/webm; codecs="vp9"')
+  /*
+    Whether MP4 segments can be fed to Media Source Extensions at all. True in
+    every browser that can run hls.js — hls.js's own output is fMP4 — so this
+    is a guard against the absence of MSE rather than a real fork, and it
+    keeps the TS profile below as a fallback that means something instead of
+    dead code.
+  */
+  const supportsFmp4Hls =
+    typeof MediaSource !== 'undefined' &&
+    MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')
 
   const mp4Video = ['h264', ...(supportsHevc ? ['hevc'] : []), ...(supportsAv1 ? ['av1'] : [])]
-  const hlsVideo = [...mp4Video]
+
+  /*
+    ── What may travel inside an HLS segment, which is not what the <video>
+       element can decode ────────────────────────────────────────────────
+
+    `canPlay` asks about a codec *in MP4*, and the answer was being reused for
+    HLS without noticing that the segments go out as MPEG-TS. They are not the
+    same question. Playback here is hls.js feeding Media Source Extensions, so
+    a segment has to be demuxed in JavaScript before the browser ever sees a
+    frame, and hls.js's transport-stream demuxer only knows AVC and HEVC. AV1
+    has no parser there at all.
+
+    What that failure looks like is the reason this went unnoticed for so
+    long: the demuxer finds the audio, finds no video track it recognises, and
+    carries on. Nothing throws. hls.js reports no error, the media element
+    buffers thirty seconds, readyState reaches 4 — and `videoWidth` stays 0
+    with not one frame decoded. Measured on two unrelated AV1 files, against
+    an H.264 file from the same series and server that played normally.
+
+    fMP4 is the fix and it costs nothing: the server remuxes the same AV1
+    stream into MP4 segments instead of TS ones, no re-encode, no quality
+    lost. Asking the server to transcode AV1 down to H.264 would also work and
+    is what withdrawing the codec outright would get us — it just spends CPU
+    on every play to undo an encode that was fine.
+
+    The split mirrors jellyfin-web, which is the reason Jellyfin's own client
+    plays these files: it keeps two codec lists and never lets AV1 into the TS
+    one. It is stricter than this about HEVC too — TS carries HEVC only on
+    Tizen, webOS and Vidaa, never in a desktop browser — and that caution is
+    worth copying, because the HEVC-in-TS path here was never verified either.
+  */
+  const hlsFmp4Video = [...mp4Video]
+  const hlsTsVideo = ['h264']
 
   return {
     MaxStreamingBitrate: 120_000_000,
@@ -1922,11 +1964,33 @@ export function deviceProfile(opts: { renderPgs?: boolean } = {}) {
       { Container: 'opus', Type: 'Audio' },
     ],
     TranscodingProfiles: [
+      /*
+        First, so the server reaches for it before the TS entry below. Both
+        list h264, and Jellyfin takes the first profile that can carry the
+        codec it has decided on — which means every HLS stream in a browser
+        with MSE goes out as fMP4, and TS is left for the browser that cannot
+        take one. That ordering is jellyfin-web's too.
+      */
+      ...(supportsFmp4Hls
+        ? [
+            {
+              Container: 'mp4',
+              Type: 'Video',
+              AudioCodec: 'aac,mp3',
+              VideoCodec: hlsFmp4Video.join(','),
+              Context: 'Streaming',
+              Protocol: 'hls',
+              MaxAudioChannels: '2',
+              MinSegments: 1,
+              BreakOnNonKeyFrames: true,
+            },
+          ]
+        : []),
       {
         Container: 'ts',
         Type: 'Video',
         AudioCodec: 'aac,mp3',
-        VideoCodec: hlsVideo.join(','),
+        VideoCodec: hlsTsVideo.join(','),
         Context: 'Streaming',
         Protocol: 'hls',
         MaxAudioChannels: '2',
