@@ -1,6 +1,7 @@
 import type { BaseItemDto, MediaSourceInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import type { JellyfinApi } from './api'
 import { secondsToTicks } from './format'
+import { playbackErrorMessage } from './playbackErrors'
 import { assStreamPath, isAssCodec } from './assSubtitles'
 import { isPgsCodec, pgsStreamPath } from './pgsSubtitles'
 
@@ -160,6 +161,18 @@ export async function resolveStream(
     maxStreamingBitrate: opts.maxStreamingBitrate,
     mediaSourceId: opts.mediaSourceId,
   })
+
+  /*
+    Before the sources, not after.
+
+    Jellyfin answers a refusal with a 200 and an `ErrorCode`, and will happily
+    put `MediaSources` in the same reply — often one claiming direct play. Read
+    in the other order, every check below passed, the <video> was handed a URL
+    the server had already declined to serve, and nothing ever threw: the
+    spinner stayed up until the viewer gave up on it.
+  */
+  const refusal = playbackErrorMessage(info.ErrorCode)
+  if (refusal) throw new Error(refusal)
 
   // The server may still return every version, so pick the requested one.
   const source =

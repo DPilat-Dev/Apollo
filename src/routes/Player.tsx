@@ -26,6 +26,14 @@ import {
   UNITY_POSITION,
 } from '../lib/audioBoost'
 import { useAudioBoost } from '../lib/useAudioBoost'
+import {
+  advanceWatchdog,
+  assessRecovery,
+  freshWatchdog,
+  type HlsFailureKind,
+  type RecoveryAttempt,
+  type WatchdogState,
+} from '../lib/playbackErrors'
 import { useProgressReporter } from '../lib/useProgressReporter'
 import { useMediaSession } from '../lib/useMediaSession'
 import { usePictureInPicture } from '../lib/usePictureInPicture'
@@ -115,6 +123,13 @@ const QUALITY_LADDER = BITRATE_OPTIONS.map((o) => o.value).filter((v) => v > 0)
 
 /** How long a step-down notice stays on screen. */
 const NOTICE_MS = 6_000
+
+/**
+ * How often to check that a wait is still going somewhere. Frequent enough
+ * that the error arrives while the viewer is still looking at the spinner,
+ * rare enough to cost nothing.
+ */
+const WATCHDOG_TICK_MS = 2_000
 
 type RepeatMode = 'off' | 'one' | 'all'
 type AspectMode = 'fit' | 'fill' | 'stretch'
@@ -242,6 +257,18 @@ export function Player() {
   const [castAvailable, setCastAvailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [waiting, setWaiting] = useState(false)
+
+  /*
+    Why these are refs and not state.
+
+    Both are read inside callbacks that outlive the render that created them —
+    an hls.js event handler and an interval — where a state value is whatever
+    it was when the closure was made. They also change on every blip and every
+    tick, and re-rendering the player four times a minute to count failures
+    would be a cost paid for nothing anyone can see.
+  */
+  const recoveriesRef = useRef<RecoveryAttempt[]>([])
+  const watchdogRef = useRef<WatchdogState>(freshWatchdog(Date.now()))
 
   /**
    * Where playback should pick up after the next stream (re)load. Seeded from
@@ -495,6 +522,14 @@ export function Player() {
     if (!video || !plan) return
 
     setError(null)
+    /*
+      A new stream has not failed yet. Carrying a spent recovery budget into
+      it would condemn the very retry the viewer just asked for, and carrying
+      a watchdog that already thinks nothing has played would fail it on the
+      remains of the last wait.
+    */
+    recoveriesRef.current = []
+    watchdogRef.current = freshWatchdog(Date.now())
     let cancelled = false
 
     const seekToTarget = () => {
@@ -534,11 +569,40 @@ export function Player() {
           seekToTarget()
           void video.play().catch(() => {})
         })
+        /*
+          Recovery, with a budget.
+
+          hls.js offers two ways back from a fatal error and this used to take
+          whichever applied, every time, with nothing counting them. Against a
+          transcode that had died that is an infinite loop: `startLoad()`
+          fails fatally, which calls `startLoad()`. No error was ever raised
+          because the code that would have raised one was the branch those two
+          kept jumping over, so the spinner simply never stopped.
+        */
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (!data.fatal) return
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad()
-          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError()
-          else setError('Playback failed. The server may not be able to transcode this file.')
+          const kind: HlsFailureKind =
+            data.type === Hls.ErrorTypes.NETWORK_ERROR
+              ? 'network'
+              : data.type === Hls.ErrorTypes.MEDIA_ERROR
+                ? 'media'
+                : 'other'
+          const attempt = { at: Date.now(), kind }
+          const { action, message } = assessRecovery(recoveriesRef.current, attempt)
+
+          if (action === 'recover') {
+            recoveriesRef.current = [...recoveriesRef.current, attempt]
+            if (kind === 'network') hls.startLoad()
+            else hls.recoverMediaError()
+            return
+          }
+          /*
+            Stop loading before saying so. Left running, hls.js goes on
+            retrying underneath the error panel, and a Retry pressed on top of
+            that races a loader that was never told to stop.
+          */
+          hls.stopLoad()
+          setError(message ?? 'Playback failed.')
         })
       }).catch(() => {
         if (!cancelled) setError('The player failed to load. Check your connection and retry.')
@@ -556,6 +620,45 @@ export function Player() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan])
+
+  /*
+    The deadline.
+
+    Every other failure in this player announces itself: hls.js raises an
+    event, the <video> raises an event, a request rejects. The ones this
+    catches are defined by the *absence* of events — a manifest that never
+    answers, a transcode that dies without closing the connection, a freeze
+    that never thaws — and an absent event cannot be handled. So the only
+    thing that can notice them is something that runs while nothing else does.
+
+    Two seconds is frequent enough that the error lands while the viewer is
+    still watching the spinner, and rare enough to cost nothing. The rule it
+    applies is in `playbackErrors.ts`; all that happens here is reading the
+    element and keeping the state between ticks.
+  */
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !plan) return
+
+    const timer = window.setInterval(() => {
+      const { state, verdict } = advanceWatchdog(
+        watchdogRef.current,
+        {
+          currentTime: video.currentTime,
+          paused: video.paused,
+          readyState: video.readyState,
+          // Re-encoding a file to paint subtitles into it runs to minutes and
+          // is the one long wait here that is working as intended.
+          burningInSubtitles: burnedSubIndex != null,
+        },
+        Date.now(),
+      )
+      watchdogRef.current = state
+      if (verdict.failed && verdict.message) setError(verdict.message)
+    }, WATCHDOG_TICK_MS)
+
+    return () => window.clearInterval(timer)
+  }, [plan, burnedSubIndex])
 
   /*
     The speed the viewer chose, as opposed to the rate the element happens to
