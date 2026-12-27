@@ -47,7 +47,12 @@ export function Billboard({ items }: { items: BaseItemDto[] }) {
 
   const pool = items
   const following = pool.length > 1 ? (index + 1) % pool.length : index
-  const isSettled = (i: number) => settled.has(pool[i]?.Id ?? '')
+  // The hero spans the viewport, so ask for what is actually on screen rather
+  // than a fixed 1920 that is too small on a wide display and wasteful on a phone.
+  const heroWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
+  // A title with no picture has nothing to wait for, so it must not hold the rest up.
+  const isSettled = (i: number) =>
+    settled.has(pool[i]?.Id ?? '') || Boolean(pool[i] && !api.heroBackdropUrl(pool[i], heroWidth))
   const followingReady = following !== index && isSettled(index) && isSettled(following)
 
   // The wait starts once the next picture is here, so a slow connection holds
@@ -63,9 +68,6 @@ export function Billboard({ items }: { items: BaseItemDto[] }) {
   // sub-second wait.
   if (pool.length === 0) return <div className={HERO_SURFACE} aria-hidden />
 
-  // The hero spans the viewport, so ask for what is actually on screen rather
-  // than a fixed 1920 that is too small on a wide display and wasteful on a phone.
-  const heroWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
   const item = pool[Math.min(index, pool.length - 1)]
   const backdrop = api.heroBackdropUrl(item, heroWidth)
   const logo = api.logoUrl(item, 640)

@@ -36,7 +36,11 @@ const ENOUGH = 3
 // A hero without wide art looks broken, so art is a hard requirement —
 // episodes inherit their series' backdrop, which counts.
 const hasArt = (item: BaseItemDto) =>
-  Boolean(item.Id && (item.BackdropImageTags?.length || item.ParentBackdropImageTags?.length))
+  Boolean(
+    item.Id &&
+      (item.BackdropImageTags?.length ||
+        (item.ParentBackdropItemId && item.ParentBackdropImageTags?.length)),
+  )
 
 /** The next state, or `previous` itself when nothing should change. */
 export function nextHero(previous: Hero, sources: HeroSources, seed: number): Hero {

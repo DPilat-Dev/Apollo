@@ -51,7 +51,8 @@ describe('nextHero', () => {
   })
 
   it('skips titles without wide art', () => {
-    const watched = { data: [{ Id: 'bare' }, ...items('a')], isFetching: false }
+    const orphan = { Id: 'orphan', ParentBackdropImageTags: ['art'] }
+    const watched = { data: [{ Id: 'bare' }, orphan, ...items('a')], isFetching: false }
     expect(ids(nextHero(EMPTY_HERO, sources({ watched }), 0.4))).toEqual(['a'])
   })
 })
