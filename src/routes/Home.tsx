@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { ForYou } from '../recommendations/client'
@@ -16,6 +16,7 @@ import {
   useResume,
   useViews,
 } from '../lib/queries'
+import { EMPTY_HERO, nextHero } from '../lib/hero'
 import { shouldShowCollections } from '../lib/boxSets'
 import { isBrowsableLibrary } from '../lib/collections'
 import { querySurface } from '../lib/querySurface'
@@ -99,35 +100,16 @@ export function Home() {
     Boolean(movieView?.Id),
   )
 
-  /*
-    Shuffled once per visit rather than on every render: a seed fixed at mount
-    keeps the order stable while you are on the page, but different next time.
-  */
-  const shuffleSeed = useRef(Math.random())
-
-  const billboardItems = useMemo<BaseItemDto[]>(() => {
-    const personal = [...(resume.data ?? []), ...(watchedAgain.data ?? [])]
-
-    // A hero without wide art looks broken, so art is a hard requirement —
-    // episodes inherit their series' backdrop, which counts.
-    const hasArt = (i: BaseItemDto) =>
-      Boolean(i.BackdropImageTags?.length || i.ParentBackdropImageTags?.length)
-
-    const seen = new Set<string>()
-    const dedupe = (items: BaseItemDto[]) =>
-      items.filter((i) => {
-        if (!i.Id || seen.has(i.Id)) return false
-        seen.add(i.Id)
-        return true
-      })
-
-    const chosen = shuffle(dedupe(personal.filter(hasArt)), shuffleSeed.current)
-
-    // Nothing watched yet — fall back so a new account still gets a hero.
-    if (chosen.length >= 3) return chosen
-    const fallback = dedupe([...(trending.data ?? []), ...(recentlyAdded.data ?? [])].filter(hasArt))
-    return [...chosen, ...fallback]
-  }, [resume.data, watchedAgain.data, trending.data, recentlyAdded.data])
+  // One seed per visit: a stable order while you are on the page, but different
+  // next time. What the banner shows, and when it may change, is `lib/hero.ts`.
+  const [seed] = useState(Math.random)
+  const [hero, setHero] = useState(EMPTY_HERO)
+  const settledHero = nextHero(
+    hero,
+    { resume, watched: watchedAgain, trending, recent: recentlyAdded },
+    seed,
+  )
+  if (settledHero !== hero) setHero(settledHero)
 
   /*
     Said out loud rather than drawn as an empty page.
@@ -195,7 +177,7 @@ export function Home() {
 
   return (
     <div className="pb-24">
-      <Billboard items={billboardItems} />
+      <Billboard items={settledHero.items} />
 
       {/*
         Rows ride up into the billboard's fade so the transition reads as one
@@ -315,17 +297,4 @@ function LatestInLibrary({ view }: { view: BaseItemDto }) {
       onRetry={() => void refetch()}
     />
   )
-}
-
-/** Deterministic shuffle so a fixed seed gives a stable order. */
-function shuffle<T>(items: T[], seed: number): T[] {
-  const out = [...items]
-  let random = seed
-  for (let i = out.length - 1; i > 0; i--) {
-    // Cheap LCG — this only has to look unordered, not be cryptographic.
-    random = (random * 9301 + 49297) % 233280
-    const j = Math.floor((random / 233280) * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
 }
