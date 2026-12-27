@@ -9,11 +9,15 @@ import { InfoIcon, PlayIcon } from './icons'
 import { useReducedMotion } from '../lib/useReducedMotion'
 
 /**
- * Full-bleed hero at the top of Home, cycling through five candidates every 12s.
+ * Full-bleed hero at the top of Home, cycling through its titles every 12s.
  *
  * Home draws those from what this person watches — part-way through, or
  * finished and worth another go — shuffled per visit, so the set changes rather
  * than showing the same titles forever.
+ *
+ * One picture is fetched at a time: the one on screen, then the one after it.
+ * Fetching all of them at once made the only one anybody could see share a
+ * phone's connection with four that nobody could.
  */
 /*
   The hero's height, named once because two things need it and they must agree.
@@ -38,14 +42,21 @@ export function Billboard({ items }: { items: BaseItemDto[] }) {
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
   const [index, setIndex] = useState(0)
+  // Pictures that have arrived, or failed and are not going to.
+  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set())
 
-  const pool = items.slice(0, 5)
+  const pool = items
+  const following = pool.length > 1 ? (index + 1) % pool.length : index
+  const isSettled = (i: number) => settled.has(pool[i]?.Id ?? '')
+  const followingReady = following !== index && isSettled(index) && isSettled(following)
 
+  // The wait starts once the next picture is here, so a slow connection holds
+  // the current title rather than turning to a blur.
   useEffect(() => {
-    if (pool.length < 2 || reduceMotion) return
-    const t = setInterval(() => setIndex((i) => (i + 1) % pool.length), 12_000)
-    return () => clearInterval(t)
-  }, [pool.length, reduceMotion])
+    if (!followingReady || reduceMotion) return
+    const t = setTimeout(() => setIndex(following), 12_000)
+    return () => clearTimeout(t)
+  }, [followingReady, following, reduceMotion])
 
   // Same box as the real thing, holding the space open rather than filling it:
   // a skeleton here would be a large bright rectangle on what is usually a
@@ -74,6 +85,9 @@ export function Billboard({ items }: { items: BaseItemDto[] }) {
       {pool.map((candidate, i) => {
         const src = api.heroBackdropUrl(candidate, heroWidth)
         if (!src) return null
+        const wanted = i === index || (i === following && isSettled(index))
+        if (!wanted && !isSettled(i)) return null
+        const settle = () => setSettled((ids) => new Set(ids).add(candidate.Id ?? ''))
         return (
           <img
             key={candidate.Id}
@@ -81,6 +95,8 @@ export function Billboard({ items }: { items: BaseItemDto[] }) {
             alt=""
             fetchPriority={i === index ? 'high' : 'auto'}
             decoding="async"
+            onLoad={settle}
+            onError={settle}
             aria-hidden={i !== index}
             className={`absolute inset-0 h-full w-full object-cover object-top ${
               reduceMotion ? '' : 'transition-opacity duration-[1200ms] ease-out'
