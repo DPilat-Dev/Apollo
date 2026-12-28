@@ -97,6 +97,10 @@ export interface SubtitleTrack {
    * their own language is after, which is why the two are told apart.
    */
   isForced: boolean
+  /** A file of its own beside the video, which the server can send at once. */
+  isExternal?: boolean
+  /** SDH: sounds and speakers are described, not just the dialogue. */
+  isHearingImpaired?: boolean
 }
 
 /**
@@ -245,6 +249,8 @@ export function subtitleTracks(
         codec,
         isDefault: Boolean(s.IsDefault),
         isForced: Boolean(s.IsForced),
+        isExternal: Boolean(s.IsExternal),
+        isHearingImpaired: Boolean(s.IsHearingImpaired),
         url: canExtract
           ? api.authedUrl(
               `/Videos/${itemId}/${source.Id}/Subtitles/${index}/0/Stream.vtt`,

@@ -34,6 +34,17 @@ export const STALL_WINDOW_MS = 60_000
 export const REPEATED_STALLS = 3
 export const LONG_STALL_MS = 5_000
 
+/**
+ * How long after a skip a freeze is still put down to the skip, and how long
+ * such a freeze may last before it counts anyway.
+ *
+ * The browser calls a seek finished at the first frame, with nothing buffered
+ * behind it, so the picture often moves a little and stops again. That says
+ * the server is still finding the new place, not that the connection is slow.
+ */
+export const SEEK_SETTLE_MS = 10_000
+export const SEEK_STALL_MS = 20_000
+
 export interface Stall {
   /** When the picture froze, in epoch milliseconds. */
   at: number

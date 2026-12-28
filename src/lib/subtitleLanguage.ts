@@ -1,5 +1,7 @@
 import type { SubtitleTrack } from './playback'
 import type { SubtitleChoice } from './subtitleMemory'
+import { isAssCodec } from './assSubtitles'
+import { EXTRACTION_BUDGET_SECONDS, extractionSeconds } from './pgsSubtitles'
 
 /**
  * Choosing a subtitle track without being asked every time.
@@ -176,4 +178,39 @@ export function pickSubtitleTrack({
 
   if (!onByDefault) return null
   return (usable.find((s) => s.isDefault) ?? usable[0]).index
+}
+
+/**
+ * The same subtitles from a file of their own, when the chosen ones are inside
+ * a film that takes too long to read.
+ *
+ * Asking for a text track inside a video makes Jellyfin read all of it: seven
+ * minutes for a 22 GB film, which kept liteflix-server's disk so busy that the
+ * film itself stopped loading after a skip. A separate file costs nothing.
+ *
+ * One that describes sounds stands in for one that does not, or the other way
+ * round, only when nothing closer is there.
+ *
+ * Only for a track Liteflix picked. One the viewer picked is what they get. ASS
+ * is left alone, because a plain file would lose its signs and typesetting.
+ */
+export function quickerSubtitle(
+  index: number | null,
+  subtitles: readonly SubtitleTrack[] | undefined,
+  sizeBytes: number | null | undefined,
+): number | null {
+  const chosen = subtitles?.find((s) => s.index === index)
+  if (!chosen?.url || chosen.isExternal || isAssCodec(chosen.codec)) return index
+  if ((extractionSeconds(sizeBytes) ?? 0) <= EXTRACTION_BUDGET_SECONDS) return index
+  const separate = (subtitles ?? []).filter(
+    (s) =>
+      s.isExternal &&
+      s.url &&
+      s.isForced === chosen.isForced &&
+      languagesMatch(s.language, chosen.language),
+  )
+  const sameKind = separate.find(
+    (s) => Boolean(s.isHearingImpaired) === Boolean(chosen.isHearingImpaired),
+  )
+  return (sameKind ?? separate[0])?.index ?? index
 }

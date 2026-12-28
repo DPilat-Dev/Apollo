@@ -162,7 +162,7 @@ export function subtitleNeedsBurnIn(
   sizeBytes: number | null | undefined,
 ): boolean {
   if (!track) return false
-  // A WebVTT conversion is small and already made; nothing here applies to it.
+  // Text cannot be burned in for less: `quickerSubtitle` looks for a cheaper track.
   if (track.url) return false
   if (!track.pgsUrl) return true
   return pgsDelivery(sizeBytes) === 'burn-in'

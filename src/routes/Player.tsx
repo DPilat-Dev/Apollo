@@ -47,7 +47,7 @@ import { assTrackFor, assWarmWanted, browserCanRenderAss } from '../lib/assSubti
 import { warmAssRenderer } from '../lib/assWarm'
 import { useAssSubtitles } from '../lib/useAssSubtitles'
 import { browserCanRenderPgs, pgsTrackFor, subtitleNeedsBurnIn } from '../lib/pgsSubtitles'
-import { pickSubtitleTrack } from '../lib/subtitleLanguage'
+import { pickSubtitleTrack, quickerSubtitle } from '../lib/subtitleLanguage'
 import {
   choiceFor,
   recallSubtitleChoice,
@@ -74,6 +74,7 @@ import {
   convertedVariants,
   convertsLargePicture,
   convertsPicture,
+  describeDelivery,
   findSmallerCopy,
   isAbove1080p,
   latestPosition,
@@ -90,6 +91,8 @@ import { FALLBACK_BPS } from '../lib/bandwidth'
 import { autoQualityLabel, formatMbps } from '../lib/bandwidth'
 import {
   LONG_STALL_MS,
+  SEEK_SETTLE_MS,
+  SEEK_STALL_MS,
   assessStalls,
   dropMessage,
   nextStepDown,
@@ -347,6 +350,10 @@ export function Player() {
   const stallStartRef = useRef<{ at: number; cause: Stall['cause'] } | null>(null)
   const longStallTimerRef = useRef<number | null>(null)
   const countedRef = useRef(false)
+  /** The stream handed straight to the browser, which then picks the variant. */
+  const nativeUrlRef = useRef<string | null>(null)
+  /** When the viewer last skipped, so the buffering that follows is put down to it. */
+  const seekedAtRef = useRef(-Infinity)
   const playedRef = useRef(false)
   /** Whether this title has played at all, on any stream and at any quality. */
   const watchedRef = useRef(false)
@@ -673,6 +680,7 @@ export function Player() {
 
     const playNatively = () => {
       // Safari plays HLS natively; direct/direct-stream is a plain file URL.
+      nativeUrlRef.current = plan.url
       video.src = plan.url
       video.addEventListener('loadedmetadata', seekToTarget, { once: true })
       play()
@@ -840,6 +848,7 @@ export function Player() {
     */
     playedRef.current = false
     stallStartRef.current = null
+    seekedAtRef.current = -Infinity
 
     const clearLongTimer = () => {
       if (longStallTimerRef.current != null) {
@@ -870,13 +879,8 @@ export function Player() {
       setAutoDrop({ itemId: activeItemId, bps: next })
     }
 
-    const onWaiting = () => {
-      const cause: Stall['cause'] = video.seeking
-        ? 'seek'
-        : playedRef.current
-          ? 'playback'
-          : 'startup'
-      stallStartRef.current = { at: Date.now(), cause }
+    const time = (cause: Stall['cause'], limit: number, counts = cause, at = Date.now()) => {
+      stallStartRef.current = { at, cause }
       countedRef.current = false
       clearLongTimer()
       /*
@@ -889,8 +893,31 @@ export function Player() {
         const start = stallStartRef.current
         if (!start) return
         countedRef.current = true
-        record({ at: start.at, durationMs: LONG_STALL_MS, cause: start.cause })
-      }, LONG_STALL_MS)
+        record({ at: start.at, durationMs: limit, cause: counts })
+      }, at + limit - Date.now())
+    }
+    // Frozen this long, a skip is a stream that does not fit after all.
+    const timeSkip = (at?: number) => time('seek', SEEK_STALL_MS, 'playback', at)
+
+    // Going to the resume point is part of opening the stream, not a skip.
+    const onSeeking = () => {
+      if (!playedRef.current) return
+      seekedAtRef.current = Date.now()
+      // Skipping while frozen earns the longer limit, but from when it froze:
+      // skipping again and again must not put the step-down off for ever.
+      const frozen = stallStartRef.current
+      if (frozen?.cause === 'playback' && !countedRef.current) timeSkip(frozen.at)
+    }
+    const onSeeked = () => {
+      if (playedRef.current) seekedAtRef.current = Date.now()
+    }
+
+    const onWaiting = () => {
+      if (!playedRef.current) return time(video.seeking ? 'seek' : 'startup', LONG_STALL_MS)
+      // One freeze can say `waiting` more than once, as when a skip lands.
+      if (stallStartRef.current) return
+      if (video.seeking || Date.now() - seekedAtRef.current < SEEK_SETTLE_MS) timeSkip()
+      else time('playback', LONG_STALL_MS)
     }
 
     const onPlaying = () => {
@@ -902,9 +929,13 @@ export function Player() {
       record({ at: start.at, durationMs: Date.now() - start.at, cause: start.cause })
     }
 
+    video.addEventListener('seeking', onSeeking)
+    video.addEventListener('seeked', onSeeked)
     video.addEventListener('waiting', onWaiting)
     video.addEventListener('playing', onPlaying)
     return () => {
+      video.removeEventListener('seeking', onSeeking)
+      video.removeEventListener('seeked', onSeeked)
       video.removeEventListener('waiting', onWaiting)
       video.removeEventListener('playing', onPlaying)
       clearLongTimer()
@@ -1295,7 +1326,11 @@ export function Player() {
           if (videoRef.current) videoRef.current.muted = !videoRef.current.muted
           break
         case 'c':
-          setTextTrackIndex((i) => (i === null ? (plan?.subtitles.find((s) => s.url)?.index ?? null) : null))
+          setTextTrackIndex((i) => {
+            if (i !== null) return null
+            const first = plan?.subtitles.find((s) => s.url)?.index ?? null
+            return quickerSubtitle(first, plan?.subtitles, plan?.mediaSource.Size)
+          })
           break
         // Shift, because a bare `c` already toggles subtitles. Silent where
         // the item has no chapters, rather than opening an empty menu.
@@ -1418,6 +1453,7 @@ export function Player() {
       remembered: recallSubtitleChoice(subtitleMemoryKey(item)),
     })
     if (chosen == null) return
+    const picked = quickerSubtitle(chosen, plan.subtitles, plan.mediaSource.Size)
     /*
       Through the same question the menu and the deep link ask. A track chosen
       for somebody rather than by them still has to be a track that appears:
@@ -1425,9 +1461,9 @@ export function Player() {
       version of this nobody would have reported, because it looks like the
       file simply having no subtitles.
     */
-    const track = plan.subtitles.find((t) => t.index === chosen)
-    if (subtitleNeedsBurnIn(track, plan.mediaSource.Size)) setBurnedSubIndex(chosen)
-    else setTextTrackIndex(chosen)
+    const track = plan.subtitles.find((t) => t.index === picked)
+    if (subtitleNeedsBurnIn(track, plan.mediaSource.Size)) setBurnedSubIndex(picked ?? undefined)
+    else setTextTrackIndex(picked)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan])
 
@@ -2079,6 +2115,11 @@ export function Player() {
                 }`
               : formatMbps(chosen)
           }
+          delivery={describeDelivery(
+            plan,
+            convertedOnlyUrl === plan.url || convertsPicture(plan, burnedSubIndex != null),
+            nativeUrlRef.current === plan.url,
+          )}
           segments={segments.data}
           onClose={() => setShowStats(false)}
         />
@@ -2832,10 +2873,13 @@ function StatsPanel({
   selectedAudioIndex,
   bufferedAhead,
   ceiling,
+  delivery,
   segments,
   onClose,
 }: {
   plan: StreamPlan
+  /** What the server does to the stream, from `describeDelivery`. */
+  delivery: string
   video: HTMLVideoElement | null
   selectedAudioIndex?: number
   bufferedAhead: number
@@ -2865,7 +2909,7 @@ function StatsPanel({
   }, [source])
 
   const rows: [string, string | undefined][] = [
-    ['Play method', plan.playMethod],
+    ['Delivery', delivery],
     ['Container', source.Container ?? undefined],
     [
       'Video',
@@ -2941,7 +2985,7 @@ function StatsPanel({
       </dl>
       {reasons.length > 0 && (
         <p className="mt-2 border-t border-white/10 pt-2 text-[11px] text-amber-300/80">
-          Transcoding because: {reasons.join(', ')}
+          Reasons from the server: {reasons.join(', ')}
         </p>
       )}
     </div>
