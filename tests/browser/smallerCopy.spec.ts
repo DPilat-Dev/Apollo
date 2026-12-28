@@ -321,6 +321,26 @@ test('switches when a skip never lands', async ({ context, page }) => {
   await expect(page).toHaveURL(/\/watch\/hd$/)
 })
 
+test('switches when skipping again and again does not help', async ({ context, page }) => {
+  await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
+  await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))
+  await context.route(/\/Playback\/BitrateTest/, route => route.fulfill({ body: Buffer.alloc(2_000_000) }))
+  await page.clock.install()
+  await page.goto('/watch/uhd')
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  const send = (...names: string[]) => page.locator('video').evaluate((v: HTMLVideoElement, events) => {
+    for (const name of events) v.dispatchEvent(new Event(name))
+  }, names)
+  await send('waiting')
+  for (let i = 0; i < 4; i++) {
+    await page.clock.fastForward(4_000)
+    await send('seeking', 'seeked', 'waiting')
+  }
+  await expect(page).toHaveURL(/\/watch\/uhd$/)
+  await page.clock.fastForward(5_000)
+  await expect(page).toHaveURL(/\/watch\/hd$/)
+})
+
 test('still switches after a freeze that no skip explains', async ({ context, page }) => {
   await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
   await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))

@@ -350,6 +350,8 @@ export function Player() {
   const stallStartRef = useRef<{ at: number; cause: Stall['cause'] } | null>(null)
   const longStallTimerRef = useRef<number | null>(null)
   const countedRef = useRef(false)
+  /** The stream handed straight to the browser, which then picks the variant. */
+  const nativeUrlRef = useRef<string | null>(null)
   /** When the viewer last skipped, so the buffering that follows is put down to it. */
   const seekedAtRef = useRef(-Infinity)
   const playedRef = useRef(false)
@@ -678,6 +680,7 @@ export function Player() {
 
     const playNatively = () => {
       // Safari plays HLS natively; direct/direct-stream is a plain file URL.
+      nativeUrlRef.current = plan.url
       video.src = plan.url
       video.addEventListener('loadedmetadata', seekToTarget, { once: true })
       play()
@@ -876,8 +879,8 @@ export function Player() {
       setAutoDrop({ itemId: activeItemId, bps: next })
     }
 
-    const time = (cause: Stall['cause'], limit: number, counts = cause) => {
-      stallStartRef.current = { at: Date.now(), cause }
+    const time = (cause: Stall['cause'], limit: number, counts = cause, at = Date.now()) => {
+      stallStartRef.current = { at, cause }
       countedRef.current = false
       clearLongTimer()
       /*
@@ -891,17 +894,19 @@ export function Player() {
         if (!start) return
         countedRef.current = true
         record({ at: start.at, durationMs: limit, cause: counts })
-      }, limit)
+      }, at + limit - Date.now())
     }
     // Frozen this long, a skip is a stream that does not fit after all.
-    const timeSkip = () => time('seek', SEEK_STALL_MS, 'playback')
+    const timeSkip = (at?: number) => time('seek', SEEK_STALL_MS, 'playback', at)
 
     // Going to the resume point is part of opening the stream, not a skip.
     const onSeeking = () => {
       if (!playedRef.current) return
       seekedAtRef.current = Date.now()
-      // Skipping while frozen sends no second `waiting`, so start over here.
-      if (stallStartRef.current) timeSkip()
+      // Skipping while frozen earns the longer limit, but from when it froze:
+      // skipping again and again must not put the step-down off for ever.
+      const frozen = stallStartRef.current
+      if (frozen?.cause === 'playback' && !countedRef.current) timeSkip(frozen.at)
     }
     const onSeeked = () => {
       if (playedRef.current) seekedAtRef.current = Date.now()
@@ -909,11 +914,10 @@ export function Player() {
 
     const onWaiting = () => {
       if (!playedRef.current) return time(video.seeking ? 'seek' : 'startup', LONG_STALL_MS)
-      if (!video.seeking && Date.now() - seekedAtRef.current >= SEEK_SETTLE_MS) {
-        return time('playback', LONG_STALL_MS)
-      }
-      // One freeze can say `waiting` both before and after the seek lands.
-      if (!stallStartRef.current) timeSkip()
+      // One freeze can say `waiting` more than once, as when a skip lands.
+      if (stallStartRef.current) return
+      if (video.seeking || Date.now() - seekedAtRef.current < SEEK_SETTLE_MS) timeSkip()
+      else time('playback', LONG_STALL_MS)
     }
 
     const onPlaying = () => {
@@ -2114,7 +2118,7 @@ export function Player() {
           delivery={describeDelivery(
             plan,
             convertedOnlyUrl === plan.url || convertsPicture(plan, burnedSubIndex != null),
-            !supportsMediaSource(),
+            nativeUrlRef.current === plan.url,
           )}
           segments={segments.data}
           onClose={() => setShowStats(false)}
