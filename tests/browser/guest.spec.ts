@@ -11,7 +11,7 @@ async function guest(page: Page, inviteUrl = 'https://join.example/join') {
 }
 
 async function login(page: Page) {
-  await page.getByLabel('Username').fill('viewer')
+  await page.getByLabel('Email or username').fill('viewer')
   await page.getByLabel('Password', { exact: true }).fill('fixture')
   await page.getByRole('button', { name: 'Sign in' }).click()
 }

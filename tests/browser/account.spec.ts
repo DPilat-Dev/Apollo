@@ -10,7 +10,7 @@ async function open(page: Page, links: Record<string, string>) {
 }
 
 async function signIn(page: Page) {
-  await page.getByLabel('Username').fill('viewer')
+  await page.getByLabel('Email or username').fill('viewer')
   await page.getByLabel('Password', { exact: true }).fill('fixture')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()

@@ -14,6 +14,7 @@ import {
 import { CLIENT_NAME, CLIENT_VERSION, deviceId } from '../lib/api'
 import { ConnectionTest } from '../components/ConnectionTest'
 import { JellyseerrSection } from '../components/JellyseerrSection'
+import { ApproveDevice } from '../components/ApproveDevice'
 import { ChangePassword } from '../components/ChangePassword'
 import { ProfilePictureControl } from '../components/ProfilePictureControl'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
@@ -131,7 +132,7 @@ export function Settings() {
         <Section title="Standard Jellyfin player">
           <Row
             label="Prefer the original?"
-            hint="Same library and account. It also has options this site lacks, such as Quick Connect and library order."
+            hint="Same library and account. It also has options this site lacks, such as library order."
           >
             <a
               href={classicUrl}
@@ -510,9 +511,26 @@ function DeviceSetup({ server }: { server: string }) {
           When it asks for a server, enter{' '}
           <span className="select-all font-mono break-all">{server}</span>.
         </li>
-        <li>Sign in with the username and password you use here.</li>
+        <li>
+          Choose Quick Connect if the app has it, and enter its code below. Otherwise, sign in with
+          the details you use here.
+        </li>
       </ol>
+      <ApproveDevice />
     </Section>
+  )
+}
+
+/** A short address for the sign-up guide and for typing on a phone: /connect. */
+export function Connect() {
+  useDocumentTitle(pageTitle('Sign in a device'))
+  return (
+    <div className="mx-auto max-w-xl px-4 pb-24 pt-24 sm:px-8 sm:pt-28">
+      <h1 className="mb-8 text-3xl font-bold sm:text-4xl">Sign in a TV or app</h1>
+      <Section title="Quick Connect">
+        <ApproveDevice />
+      </Section>
+    </div>
   )
 }
 

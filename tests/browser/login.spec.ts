@@ -9,7 +9,7 @@ test('private login offers recovery and never reveals the brand on failure', asy
   await page.getByText('Forgot password?').click()
   await expect(page.getByText(/Reply privately/)).toBeVisible()
   await page.getByText('Back to sign in').click()
-  await page.getByLabel('Username').fill('viewer')
+  await page.getByLabel('Email or username').fill('viewer')
   await page.getByLabel('Password', { exact: true }).fill('invalid')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).not.toBeEmpty()
@@ -24,7 +24,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       json: { AccessToken: 'fixture-token', User: { Id: 'viewer', Name: 'Viewer' } },
     }))
     await page.goto('/no/such/page')
-    await page.getByLabel('Username').fill('viewer')
+    await page.getByLabel('Email or username').fill('viewer')
     await page.getByLabel('Password', { exact: true }).fill('fixture')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByText('This scene got cut')).toBeVisible()

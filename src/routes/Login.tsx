@@ -136,7 +136,7 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect | undefined, 
         ) : (
           <form onSubmit={submit} autoComplete="on" noValidate>
             <h1 className="sr-only">Sign in</h1>
-            <label htmlFor="lf-user">Username</label>
+            <label htmlFor="lf-user">Email or username</label>
             <input id="lf-user" name="username" autoComplete="username" autoFocus required
               value={username} onChange={e => setUsername(e.target.value)} />
             <PasswordInput label="Password" name="password" autoComplete="current-password"
