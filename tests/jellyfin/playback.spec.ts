@@ -120,7 +120,8 @@ test('real Jellyfin signs in, browses, plays, resumes and transcodes in Chromium
       if (new URL(socket.url()).pathname === '/socket') socket.on('framereceived', () => liveUpdates.add(page))
     })
     await page.goto('/')
-    await page.getByLabel('Email or username').fill(username)
+    // The base revision's label can be plain "Username".
+    await page.getByLabel(/username/i).fill(username)
     await page.getByLabel('Password', { exact: true }).fill(password)
     const [answer] = await Promise.all([
       page.waitForResponse(response => /\/Users\/AuthenticateByName$/i.test(new URL(response.url()).pathname)),
