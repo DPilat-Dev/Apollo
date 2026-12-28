@@ -20,6 +20,7 @@ import { EMPTY_HERO, nextHero } from '../lib/hero'
 import { shouldShowCollections } from '../lib/boxSets'
 import { isBrowsableLibrary } from '../lib/collections'
 import { querySurface } from '../lib/querySurface'
+import { useSiteLinks } from '../lib/useSiteLinks'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { pageTitle } from '../lib/pageTitle'
 import { LoadFailure } from '../components/LoadFailure'
@@ -27,7 +28,25 @@ import { LoadFailure } from '../components/LoadFailure'
 /** Enough to fill the shelf without building a hundred cards nobody scrolls to. */
 const COLLECTIONS_IN_ROW = 24
 
-export function Home() {
+function Welcome({ dismiss }: { dismiss: () => void }) {
+  const { appServerUrl } = useSiteLinks()
+  if (!appServerUrl) return null
+  return (
+    <aside className="mb-6 flex items-center gap-4 rounded-xl border border-white/10 bg-ink-soft p-4">
+      <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Welcome to Liteflix</h2>
+        <Link to="/account" onClick={dismiss} className="text-sm underline underline-offset-4">
+          Set up your TV or phone
+        </Link>
+      </div>
+      <button type="button" aria-label="Dismiss welcome" onClick={dismiss}
+        className="size-11 shrink-0 rounded-full text-2xl hover:bg-white/10">×</button>
+    </aside>
+  )
+}
+
+export function Home({ welcome, dismissWelcome }: { welcome: boolean; dismissWelcome: () => void }) {
+  const greeting = welcome && <Welcome dismiss={dismissWelcome} />
   const viewsQuery = useViews()
   const { data: views } = viewsQuery
   /*
@@ -139,6 +158,7 @@ export function Home() {
   if (surface === 'failed' || (surface === 'empty' && !me.isPending)) {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-24 pt-32 sm:px-14">
+        {greeting}
         <h1 className="text-2xl font-bold sm:text-3xl">
           {surface === 'failed' ? "Your libraries didn't load" : 'Nothing to watch here yet'}
         </h1>
@@ -185,6 +205,7 @@ export function Home() {
         past it puts the first row on top of the Play / More Info buttons.
       */}
       <div className="relative z-10 -mt-8 sm:-mt-16">
+        {greeting && <div className="px-4 sm:px-14">{greeting}</div>}
         {/*
           December and January only, and only once the probe has found viewing
           in the year — `useRecapLink` returns nothing the rest of the time, so

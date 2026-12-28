@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useSiteLinks } from '../lib/useSiteLinks'
 import { useAuth } from '../lib/auth'
 import { usePopupDismiss } from '../lib/usePopupDismiss'
 import { useBoxSets, useCurrentUser, useIsAdmin, useRecapLink, useViews } from '../lib/queries'
@@ -15,6 +16,7 @@ import { UserAvatar } from './UserAvatar'
  */
 export function TopNav() {
   const { session, signOut, switchUser } = useAuth()
+  const { appServerUrl } = useSiteLinks()
   const { data: views } = useViews()
   // Already in the cache — `useIsAdmin` reads the same query. The picture
   // comes along with it, so the nav costs no extra request to draw a face.
@@ -319,6 +321,14 @@ export function TopNav() {
                   className="block px-3 py-2 text-sm text-white/80 hover:bg-white/5"
                 >
                   Watch history
+                </Link>
+                <Link
+                  to="/account"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="block px-3 py-2 text-sm text-white/80 hover:bg-white/5"
+                >
+                  {appServerUrl ? 'Set up another device' : 'Account'}
                 </Link>
                 <Link
                   to="/settings"
