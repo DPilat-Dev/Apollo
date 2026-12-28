@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { authenticate, loginError } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -15,6 +15,9 @@ function resolveServer(): string {
   return `${window.location.origin}/jf`
 }
 
+/** This page follows the device, not the app's palette, so its browser bars do too. */
+const BAR_COLORS = { dark: '#0f0f10', light: '#e6e7e9' }
+
 export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
   const mark = useRef<HTMLDivElement>(null)
   const [recover, setRecover] = useState(false)
@@ -23,6 +26,19 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
   const queryClient = useQueryClient()
   const { inviteUrl } = useSiteLinks()
   useDocumentTitle('Sign in')
+
+  // Browsers use the first tag that matches, so these win over index.html's.
+  useEffect(() => {
+    const tags = Object.entries(BAR_COLORS).map(([scheme, color]) => {
+      const tag = document.createElement('meta')
+      tag.name = 'theme-color'
+      tag.media = `(prefers-color-scheme: ${scheme})`
+      tag.content = color
+      return tag
+    })
+    document.head.prepend(...tags)
+    return () => tags.forEach((tag) => tag.remove())
+  }, [])
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
