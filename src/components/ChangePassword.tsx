@@ -1,10 +1,9 @@
 import { useState } from 'react'
+import { PasswordInput } from './PasswordInput'
 import { ApiError } from '../lib/api'
 import { useApi } from '../lib/auth'
 
 const MIN_LENGTH = 8
-const FIELD =
-  'w-full rounded border border-white/15 bg-black/40 px-3 py-2 text-sm outline-none transition focus:border-white/50'
 
 /** Lets someone change their own password, which used to need an administrator. */
 export function ChangePassword() {
@@ -72,9 +71,9 @@ export function ChangePassword() {
       </div>
       {open && (
         <form onSubmit={submit} className="mt-4 grid gap-3 sm:max-w-sm">
-          <PasswordField label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} />
-          <PasswordField label="New password" autoComplete="new-password" value={next} onChange={setNext} />
-          <PasswordField label="New password again" autoComplete="new-password" value={again} onChange={setAgain} />
+          <PasswordInput label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} />
+          <PasswordInput label="New password" autoComplete="new-password" value={next} onChange={setNext} />
+          <PasswordInput label="New password again" autoComplete="new-password" value={again} onChange={setAgain} />
           <p role="alert" className="text-sm text-red-300 empty:hidden">{error}</p>
           <div className="flex gap-2">
             <button
@@ -90,20 +89,5 @@ export function ChangePassword() {
         </form>
       )}
     </div>
-  )
-}
-
-function PasswordField({ label, autoComplete, value, onChange }: {
-  label: string
-  autoComplete: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <label className="block text-xs text-white/60">
-      <span className="mb-1 block">{label}</span>
-      <input type="password" required autoComplete={autoComplete} value={value}
-        onChange={(e) => onChange(e.target.value)} className={FIELD} />
-    </label>
   )
 }

@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import { PasswordInput } from '../components/PasswordInput'
+import { isWelcomeDismissed } from '../lib/accounts'
 import { authenticate, loginError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { connectJellyseerr } from '../lib/jellyseerrConnect'
@@ -16,17 +19,9 @@ function resolveServer(): string {
 }
 
 /** This page follows the device, not the app's palette, so its browser bars do too. */
-const BAR_COLORS = { dark: '#0f0f10', light: '#e6e7e9' }
+const BAR_COLORS = { dark: '#000000', light: '#e6e7e9' }
 
-export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
-  const mark = useRef<HTMLDivElement>(null)
-  const [recover, setRecover] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const { signIn } = useAuth()
-  const queryClient = useQueryClient()
-  const { inviteUrl } = useSiteLinks()
-  useDocumentTitle('Sign in')
-
+function useGuestColors() {
   // Browsers use the first tag that matches, so these win over index.html's.
   useEffect(() => {
     const tags = Object.entries(BAR_COLORS).map(([scheme, color]) => {
@@ -39,10 +34,53 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
     document.head.prepend(...tags)
     return () => tags.forEach((tag) => tag.remove())
   }, [])
+}
+
+export function Invitation() {
+  const { code } = useParams()
+  const { inviteUrl, isPending } = useSiteLinks()
+  useDocumentTitle('Invitation')
+  useGuestColors()
+
+  // Only Wizarr's join endpoint accepts a code. Other configured links stay intact.
+  const destination = inviteUrl ? new URL(inviteUrl) : null
+  const canPrefill = destination && /^\/join\/?$/.test(destination.pathname) &&
+    code && /^[a-zA-Z0-9_-]{1,128}$/.test(code)
+  if (canPrefill) destination.searchParams.set('code', code)
+
+  return (
+    <div className="lf-login">
+      <main>
+        <div className="lf-mark" aria-hidden="true" />
+        <section className="text-center">
+          <h1>Your invitation</h1>
+          {isPending ? <p role="status">Loading invitation…</p> : destination ? (
+            <>
+              <p>We’ll check your invitation before you create an account. Then sign in here to watch.</p>
+              <a className="lf-primary" href={destination.href} referrerPolicy="no-referrer">
+                {canPrefill ? 'Accept invitation' : 'Enter invite code'}
+              </a>
+            </>
+          ) : <p role="alert">Invitations are unavailable. Ask the person who invited you for help.</p>}
+          <Link to="/login" replace>Sign in</Link>
+        </section>
+      </main>
+    </div>
+  )
+}
+
+export function Login({ onSuccess }: { onSuccess: (origin: DOMRect | undefined, firstVisit: boolean) => void }) {
+  const mark = useRef<HTMLDivElement>(null)
+  const [recover, setRecover] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const { signIn } = useAuth()
+  const queryClient = useQueryClient()
+  const { inviteUrl } = useSiteLinks()
+  useDocumentTitle('Sign in')
+  useGuestColors()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sessionEnded] = useState(() => takeSessionExpiredNotice())
@@ -62,7 +100,7 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
       void connectJellyseerr(username.trim(), password, queryClient)
       const origin = mark.current?.getBoundingClientRect()
       signIn(session, null)
-      if (origin) onSuccess(origin)
+      onSuccess(origin, !isWelcomeDismissed())
     } catch (err) {
       setError(loginError(err))
     } finally {
@@ -101,23 +139,15 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect) => void }) {
             <label htmlFor="lf-user">Username</label>
             <input id="lf-user" name="username" autoComplete="username" autoFocus required
               value={username} onChange={e => setUsername(e.target.value)} />
-            <label htmlFor="lf-pass">Password</label>
-            <div className="lf-password">
-              <input id="lf-pass" name="password" type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
-              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword(v => !v)}>
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
+            <PasswordInput label="Password" name="password" autoComplete="current-password"
+              value={password} onChange={setPassword} />
             <button className="lf-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             <button type="button" disabled={busy} onClick={() => {
               setError(null)
               setCopied(false)
-              setShowPassword(false)
               setRecover(true)
             }}>Forgot password?</button>
-            {inviteUrl && <a href={inviteUrl}>I have an invite code</a>}
+            {inviteUrl && <Link to="/invite">I have an invite code</Link>}
           </form>
         )}
         <div role="alert">{error ?? (!recover && sessionEnded ? 'Session expired. Please sign in again.' : '')}</div>

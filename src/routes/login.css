@@ -1,6 +1,5 @@
-/* Safari colors its bars from the page background, so the fade ends in it.
-   The same two colors are in Login.tsx for browsers that use theme-color. */
-html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
+/* Keep the page background in sync with the browser bars in Login.tsx. */
+html:has(.lf-login), html:has(.lf-login) body { background-color: #000; }
 .lf-login {
   --panel: #171719;
   --line: #39393e;
@@ -11,21 +10,11 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
   --error: #ff99a5;
   color-scheme: dark;
   color: var(--action);
-  background: linear-gradient(#0f0f10,#242426,#0f0f10);
+  background: #000;
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  isolation: isolate;
-  position: relative;
   padding: 32px 16px;
-}
-.lf-login::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: repeating-linear-gradient(55deg,transparent 0 12px,#8881 12px 13px);
-  mask-image: linear-gradient(transparent,black 15%,transparent 45%);
 }
 @media (prefers-color-scheme: light) {
   html:has(.lf-login), html:has(.lf-login) body { background-color: #e6e7e9; }
@@ -38,7 +27,7 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
     --action: #1c1d20;
     --ink: white;
     --error: #a7192b;
-    background: linear-gradient(#e6e7e9,#f6f6f7,#e6e7e9);
+    background: #e6e7e9;
   }
 }
 .lf-login main {
@@ -70,7 +59,7 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
   padding: 13px;
 }
 .lf-login blockquote { user-select: all; }
-.lf-login button, .lf-login form > a {
+.lf-login button, .lf-login a {
   display: block;
   color: var(--muted);
   font-size: 14px;
@@ -78,17 +67,16 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
   min-height: 44px;
   cursor: pointer;
 }
-.lf-login form > a {
+.lf-login a {
   display: grid;
   place-items: center;
   width: fit-content;
   margin-top: 0;
 }
-.lf-login button:hover, .lf-login form > a:hover { text-decoration: underline; }
+.lf-login button:hover, .lf-login a:hover { text-decoration: underline; }
 .lf-login :focus-visible { outline: 2px solid #528aff; outline-offset: 2px; }
-.lf-password { position: relative; }
-.lf-password input { padding-right: 68px; }
-.lf-password button { position: absolute; inset: 0 0 0 auto; width: 64px; margin: 0; }
+.lf-login .lf-password input { padding-right: 48px; }
+.lf-login .lf-password button { display: grid; margin: 0; }
 .lf-login .lf-primary {
   width: 100%;
   min-height: 52px;
@@ -99,7 +87,7 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
   margin-top: 28px;
   border-radius: 8px;
 }
-.lf-login section h1 { font-size: 23px; text-align: center; }
+.lf-login section h1 { font-size: 23px; font-weight: 700; text-align: center; }
 .lf-login [role=alert] { color: var(--error); text-align: center; font-size: 14px; }
 
 .lf-reveal {
@@ -108,7 +96,7 @@ html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
   z-index: 9999;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse,#071933,transparent 55%),#030508;
+  background: #000;
   animation: lf-exit 500ms 1900ms forwards;
 }
 .lf-reveal img {

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
 import {
   KEPT_KEYS,
+  WELCOME_DISMISSED_KEY,
+  dismissWelcomeOnDevice,
+  isWelcomeDismissed,
   MAX_REMEMBERED,
   accountsToOffer,
   forgetAccount,
@@ -396,6 +399,13 @@ describe('the remembered list on a real device', () => {
     local.store['liteflix.deviceId'] = 'abc-123'
     purgeDeviceState()
     expect(local.store['liteflix.deviceId']).toBe('abc-123')
+  })
+
+  it('keeps welcome dismissal across sign-out without account identifiers', () => {
+    dismissWelcomeOnDevice()
+    expect(local.store[WELCOME_DISMISSED_KEY]).toBe('1')
+    purgeDeviceState()
+    expect(isWelcomeDismissed()).toBe(true)
   })
 
   it('never writes a token alongside the remembered profile', () => {

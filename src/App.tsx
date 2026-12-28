@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react
 import { Suspense, useEffect, useState } from 'react'
 import { TopNav } from './components/TopNav'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { dismissWelcomeOnDevice } from './lib/accounts'
 import { useAuth } from './lib/auth'
 import { useSettingsSync } from './lib/useSettingsSync'
 import { useBandwidthWarmup } from './lib/useBandwidth'
@@ -17,10 +18,10 @@ import { isTypingTarget } from './lib/shortcuts'
 import { Home } from './routes/Home'
 import { ItemDetail } from './routes/ItemDetail'
 import { Library } from './routes/Library'
-import { Login, LoginReveal } from './routes/Login'
+import { Invitation, Login, LoginReveal } from './routes/Login'
 import { Search } from './routes/Search'
 import { Browse } from './routes/Browse'
-import { Settings } from './routes/Settings'
+import { Account, Settings } from './routes/Settings'
 import { Playlists } from './routes/Playlists'
 import { Schedule } from './routes/Schedule'
 import { History } from './routes/History'
@@ -146,6 +147,7 @@ export default function App() {
     restless skeletons underneath it.
   */
   const reduceMotion = useReducedMotion()
+  const [welcome, setWelcome] = useState(false)
   const [origin, setOrigin] = useState<DOMRect | null>(null)
   useEffect(() => {
     if (!origin) return
@@ -172,7 +174,11 @@ export default function App() {
     return (
       <ErrorBoundary resetKey="login">
         <Routes>
-          <Route path="*" element={<Login onSuccess={setOrigin} />} />
+          <Route path="/invite/:code?" element={<Invitation />} />
+          <Route path="*" element={<Login onSuccess={(rect, firstVisit) => {
+            setOrigin(rect ?? null)
+            setWelcome(firstVisit)
+          }} />} />
         </Routes>
         {helpOpen && <ShortcutsModal onClose={closeHelp} />}
       </ErrorBoundary>
@@ -223,7 +229,8 @@ export default function App() {
             </ErrorBoundary>
           }
         >
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Home welcome={welcome} dismissWelcome={() => { dismissWelcomeOnDevice(); setWelcome(false) }} />} />
+          <Route path="/account" element={<Account />} />
           <Route path="/library/:viewId" element={<Library />} />
           <Route path="/item/:itemId" element={<ItemDetail />} />
           <Route path="/search" element={<Search />} />
@@ -247,6 +254,7 @@ export default function App() {
           <Route path="/admin" element={<Admin />} />
           {/* Addresses people arrive on: signing in leaves /login in the bar,
               and Jellyfin's own client lives under /web. */}
+          <Route path="/invite/:code?" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/web/*" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />

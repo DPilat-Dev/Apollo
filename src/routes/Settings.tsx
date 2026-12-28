@@ -125,21 +125,7 @@ export function Settings() {
         </Row>
       </Section>
 
-      {appServerUrl && (
-        <Section title="Watch on your TV or phone">
-          <ol className="list-decimal space-y-2 py-4 pl-9 pr-4 text-sm marker:text-white/45">
-            <li>
-              Install the free Jellyfin app from your app store. On iPhone, iPad or Apple TV, Infuse
-              works too.
-            </li>
-            <li>
-              When it asks for a server, enter{' '}
-              <span className="select-all font-mono">{appServerUrl}</span>.
-            </li>
-            <li>Sign in with the username and password you use here.</li>
-          </ol>
-        </Section>
-      )}
+      {appServerUrl && <DeviceSetup server={appServerUrl} />}
 
       {classicUrl && (
         <Section title="Standard Jellyfin player">
@@ -509,6 +495,41 @@ function DeviceProfiles({ server, currentUserId }: { server: string; currentUser
         ))}
       </div>
     </Row>
+  )
+}
+
+function DeviceSetup({ server }: { server: string }) {
+  return (
+    <Section title="Watch on your TV or phone">
+      <ol className="list-decimal space-y-2 py-4 pl-9 pr-4 text-sm marker:text-white/45">
+        <li>
+          Install the free Jellyfin app from your app store. On iPhone, iPad or Apple TV, Infuse
+          works too.
+        </li>
+        <li>
+          When it asks for a server, enter{' '}
+          <span className="select-all font-mono break-all">{server}</span>.
+        </li>
+        <li>Sign in with the username and password you use here.</li>
+      </ol>
+    </Section>
+  )
+}
+
+export function Account() {
+  useDocumentTitle(pageTitle('Account'))
+  const { session } = useAuth()
+  const { appServerUrl } = useSiteLinks()
+  return (
+    <div className="mx-auto max-w-3xl px-4 pb-24 pt-24 sm:px-8 sm:pt-28">
+      <h1 className="mb-8 text-3xl font-bold sm:text-4xl">Account</h1>
+      {appServerUrl && <DeviceSetup server={appServerUrl} />}
+      <Section title="Sign-in details">
+        <Field label="Signed in as" value={session?.userName ?? '—'} />
+        <ChangePassword />
+      </Section>
+      <Link to="/settings" className="text-sm underline">All settings</Link>
+    </div>
   )
 }
 
