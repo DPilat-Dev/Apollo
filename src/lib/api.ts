@@ -1530,6 +1530,14 @@ export class JellyfinApi {
     return this.request<boolean>('/QuickConnect/Enabled')
   }
 
+  /** Signs the device showing this code in to the current account. */
+  approveQuickConnect(code: string) {
+    return this.request<boolean>('/QuickConnect/Authorize', {
+      method: 'POST',
+      query: { code, userId: this.userId },
+    })
+  }
+
   /*
     ── Settings that follow the account ──────────────────────────────────────
 

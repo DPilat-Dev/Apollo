@@ -21,7 +21,7 @@ import { Library } from './routes/Library'
 import { Invitation, Login, LoginReveal } from './routes/Login'
 import { Search } from './routes/Search'
 import { Browse } from './routes/Browse'
-import { Account, Settings } from './routes/Settings'
+import { Account, Connect, Settings } from './routes/Settings'
 import { Playlists } from './routes/Playlists'
 import { Schedule } from './routes/Schedule'
 import { History } from './routes/History'
@@ -231,6 +231,7 @@ export default function App() {
         >
           <Route path="/" element={<Home welcome={welcome} dismissWelcome={() => { dismissWelcomeOnDevice(); setWelcome(false) }} />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/connect" element={<Connect />} />
           <Route path="/library/:viewId" element={<Library />} />
           <Route path="/item/:itemId" element={<ItemDetail />} />
           <Route path="/search" element={<Search />} />
