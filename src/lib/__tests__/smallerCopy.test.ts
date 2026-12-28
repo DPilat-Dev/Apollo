@@ -6,6 +6,7 @@ import { nextInQueue, queueFor, replaceInQueue, startQueue } from '../queue'
 import {
   convertedVariants,
   convertsLargePicture,
+  describeDelivery,
   findSmallerCopy,
   isAbove1080p,
   latestPosition,
@@ -29,6 +30,15 @@ const plan = (reasons: string, media = source(3840, 1600)): StreamPlan =>
 
 const film = (id: string, media: MediaSourceInfo, ids: Record<string, string> = { Tmdb: '1' }) =>
   ({ Id: id, Name: 'Big Film', Type: 'Movie', ProviderIds: ids, MediaSources: [media] }) as BaseItemDto
+
+describe('describeDelivery', () => {
+  it('tells converting the sound from converting the picture', () => {
+    expect(describeDelivery(plan('ContainerNotSupported,AudioCodecNotSupported'), false)).toBe('Original picture, converting sound only')
+    expect(describeDelivery(plan('ContainerNotSupported'), false)).toBe('Original picture')
+    expect(describeDelivery(plan('VideoCodecNotSupported,AudioCodecNotSupported'), true)).toBe('Converting the picture')
+    expect(describeDelivery({ ...plan(''), playMethod: 'DirectPlay' }, false)).toBe('Original file')
+  })
+})
 
 describe('convertsLargePicture', () => {
   it('spots a 4K picture being re-encoded', () => {

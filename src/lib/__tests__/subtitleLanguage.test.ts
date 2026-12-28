@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SubtitleTrack } from '../playback'
-import { canonicalLanguage, languagesMatch, pickSubtitleTrack } from '../subtitleLanguage'
+import { canonicalLanguage, languagesMatch, pickSubtitleTrack, quickerSubtitle } from '../subtitleLanguage'
 
 const track = (over: Partial<SubtitleTrack> = {}): SubtitleTrack => ({
   index: 1,
@@ -248,4 +248,33 @@ it('prefers compatible text when the requested language has otherwise equal trac
     subtitles: [bitmap, text], preferredLanguage: 'en', onByDefault: false,
     remembered: { kind: 'language', language: 'eng' },
   })).toBe(1)
+})
+
+describe('quickerSubtitle', () => {
+  const inside = track({ index: 2, language: 'eng', codec: 'subrip' })
+  const separate = track({ index: 7, language: 'en', codec: 'subrip', isExternal: true })
+  const film = 22e9
+
+  it('takes the separate file instead of having a large film read end to end', () => {
+    expect(quickerSubtitle(2, [inside, separate], film)).toBe(7)
+  })
+
+  it('keeps the track inside a file that is quick to read, or of unknown size', () => {
+    expect(quickerSubtitle(2, [inside, separate], 1e9)).toBe(2)
+    expect(quickerSubtitle(2, [inside, separate], undefined)).toBe(2)
+  })
+
+  it('never changes the language, or a full track for a forced one', () => {
+    expect(quickerSubtitle(2, [inside, { ...separate, language: 'spa' }], film)).toBe(2)
+    expect(quickerSubtitle(2, [inside, { ...separate, isForced: true }], film)).toBe(2)
+    expect(quickerSubtitle(2, [inside, { ...separate, url: undefined }], film)).toBe(2)
+  })
+
+  it('keeps ASS, whose signs a plain file would lose', () => {
+    expect(quickerSubtitle(2, [{ ...inside, codec: 'ass' }, separate], film)).toBe(2)
+  })
+
+  it('leaves none as none', () => {
+    expect(quickerSubtitle(null, [inside, separate], film)).toBeNull()
+  })
 })

@@ -272,3 +272,62 @@ test('plays the 1080p copy of a 4K film on a slow line', async ({ context, page 
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
   expect(caps.at(-1)).toBe('hd 120000000')
 })
+
+test('puts a short freeze after a skip down to the skip, not the connection', async ({ context, page }) => {
+  await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
+  await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))
+  await context.route(/\/Playback\/BitrateTest/, route => route.fulfill({ body: Buffer.alloc(2_000_000) }))
+  await page.clock.install()
+  await page.goto('/watch/uhd')
+  const time = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(time).toBeGreaterThan(0)
+  const freeze = () => page.locator('video').evaluate((v: HTMLVideoElement) => { v.dispatchEvent(new Event('waiting')) })
+
+  await page.locator('video').evaluate((v: HTMLVideoElement) => new Promise<void>(resolve => {
+    v.addEventListener('seeked', () => resolve(), { once: true })
+    v.currentTime = 20
+  }))
+  await freeze()
+  await page.clock.fastForward(8_000)
+  await expect(page.getByText('Lowered quality')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/watch\/uhd$/)
+
+  // Still frozen long after: the stream does not fit after all.
+  await page.clock.fastForward(13_000)
+  await expect(page).toHaveURL(/\/watch\/hd$/)
+})
+
+test('still switches after a freeze that no skip explains', async ({ context, page }) => {
+  await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
+  await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))
+  await context.route(/\/Playback\/BitrateTest/, route => route.fulfill({ body: Buffer.alloc(2_000_000) }))
+  await page.clock.install()
+  await page.goto('/watch/uhd')
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  await page.locator('video').evaluate((v: HTMLVideoElement) => { v.dispatchEvent(new Event('waiting')) })
+  await page.clock.fastForward(6_000)
+  await expect(page).toHaveURL(/\/watch\/hd$/)
+})
+
+test('asks for the separate subtitle file, not the one inside a large film', async ({ context, page }) => {
+  const inside = { ...english, Codec: 'subrip', IsDefault: true }
+  const separate = { ...subtitle(7, 'eng', 'English SDH'), IsExternal: true }
+  await mockLibrary(context, true, { position: 0 })
+  await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 120_000_000, subtitleLanguage: 'eng' })))
+  await context.route(/\/PlaybackInfo/, route => route.fulfill({ json: { PlaySessionId: 'playback', MediaSources: [{
+    Id: 'uhd', Container: 'webm', Size: 22e9, SupportsDirectPlay: true,
+    MediaStreams: [video(3840, 1600), inside, separate],
+  }] } }))
+  const asked: string[] = []
+  await context.route(/\/Subtitles\//, route => {
+    asked.push(new URL(route.request().url()).pathname.split('/Subtitles/')[1])
+    return route.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n\n00:00.000 --> 00:40.000\nhi\n' })
+  })
+  await page.goto('/watch/uhd')
+  await expect.poll(() => showing(page)).toBe(true)
+  await page.keyboard.press('c')
+  await expect.poll(() => showing(page)).toBe(false)
+  await page.keyboard.press('c')
+  await expect.poll(() => showing(page)).toBe(true)
+  expect(new Set(asked)).toEqual(new Set(['7/0/Stream.vtt']))
+})
