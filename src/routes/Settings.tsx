@@ -504,8 +504,8 @@ function DeviceSetup({ server }: { server: string }) {
     <Section title="Watch on your TV or phone">
       <ol className="list-decimal space-y-2 py-4 pl-9 pr-4 text-sm marker:text-white/45">
         <li>
-          Install Moonfin, a free app, from your device’s app store. On a Samsung or LG TV, install
-          Jellyfin instead.
+          Install Moonfin, a free app, from your device’s app store. Install
+          Jellyfin instead on a Samsung or LG TV, or an iPhone or iPad older than iOS 18.
         </li>
         <li>
           When it asks for a server, enter{' '}
