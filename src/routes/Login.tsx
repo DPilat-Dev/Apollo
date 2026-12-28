@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { PasswordInput } from '../components/PasswordInput'
-import { loadAccounts } from '../lib/accounts'
+import { isWelcomeDismissed } from '../lib/accounts'
 import { authenticate, loginError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { connectJellyseerr } from '../lib/jellyseerrConnect'
@@ -99,9 +99,8 @@ export function Login({ onSuccess }: { onSuccess: (origin: DOMRect | undefined, 
       const session = await authenticate(server, username.trim(), password)
       void connectJellyseerr(username.trim(), password, queryClient)
       const origin = mark.current?.getBoundingClientRect()
-      const known = loadAccounts().some(a => a.server === session.server && a.userId === session.userId)
       signIn(session, null)
-      onSuccess(origin, !known)
+      onSuccess(origin, !isWelcomeDismissed())
     } catch (err) {
       setError(loginError(err))
     } finally {

@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react
 import { Suspense, useEffect, useState } from 'react'
 import { TopNav } from './components/TopNav'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { dismissWelcomeOnDevice } from './lib/accounts'
 import { useAuth } from './lib/auth'
 import { useSettingsSync } from './lib/useSettingsSync'
 import { useBandwidthWarmup } from './lib/useBandwidth'
@@ -228,7 +229,7 @@ export default function App() {
             </ErrorBoundary>
           }
         >
-          <Route path="/" element={<Home welcome={welcome} dismissWelcome={() => setWelcome(false)} />} />
+          <Route path="/" element={<Home welcome={welcome} dismissWelcome={() => { dismissWelcomeOnDevice(); setWelcome(false) }} />} />
           <Route path="/account" element={<Account />} />
           <Route path="/library/:viewId" element={<Library />} />
           <Route path="/item/:itemId" element={<ItemDetail />} />

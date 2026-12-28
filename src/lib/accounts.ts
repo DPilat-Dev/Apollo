@@ -63,7 +63,10 @@ export const MAX_REMEMBERED = 8
  * its "devices" list to it, and rotating it on every switch would litter the
  * dashboard with phantom devices. The account list is the feature itself.
  */
-export const KEPT_KEYS: readonly string[] = ['liteflix.deviceId', KEY]
+/** Device-level onboarding dismissal flag; stores only "1" with no account identifiers. */
+export const WELCOME_DISMISSED_KEY = 'liteflix.welcomeDismissed'
+
+export const KEPT_KEYS: readonly string[] = ['liteflix.deviceId', KEY, WELCOME_DISMISSED_KEY]
 
 const PREFIX = 'liteflix.'
 
@@ -276,6 +279,22 @@ export function rememberSignIn(account: Omit<StoredAccount, 'lastUsed'>) {
 
 export function forgetSignIn(server: string, userId: string) {
   saveAccounts(forgetAccount(loadAccounts(), server, userId))
+}
+
+export function isWelcomeDismissed(): boolean {
+  try {
+    return localStorage.getItem(WELCOME_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function dismissWelcomeOnDevice() {
+  try {
+    localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+  } catch {
+    /* storage blocked — dismissal still holds for this session */
+  }
 }
 
 /**
