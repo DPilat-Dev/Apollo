@@ -38,6 +38,13 @@ describe('describeDelivery', () => {
     expect(describeDelivery(plan('VideoCodecNotSupported,AudioCodecNotSupported'), true)).toBe('Converting the picture')
     expect(describeDelivery({ ...plan(''), playMethod: 'DirectPlay' }, false)).toBe('Original file')
   })
+
+  it('does not vouch for the picture of an HDR stream the browser picked itself', () => {
+    const hls = (range: string) => ({ ...plan('AudioCodecNotSupported', source(3840, 1600, { VideoRangeType: range })), isHls: true })
+    expect(describeDelivery(hls('HDR10'), false, true)).toBe('Repackaged, picture may be converted')
+    expect(describeDelivery(hls('SDR'), false, true)).toBe('Original picture, converting sound only')
+    expect(describeDelivery(hls('HDR10'), false)).toBe('Original picture, converting sound only')
+  })
 })
 
 describe('convertsLargePicture', () => {

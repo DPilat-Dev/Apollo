@@ -188,6 +188,9 @@ export function pickSubtitleTrack({
  * minutes for a 22 GB film, which kept liteflix-server's disk so busy that the
  * film itself stopped loading after a skip. A separate file costs nothing.
  *
+ * One that describes sounds stands in for one that does not, or the other way
+ * round, only when nothing closer is there.
+ *
  * Only for a track Liteflix picked. One the viewer picked is what they get. ASS
  * is left alone, because a plain file would lose its signs and typesetting.
  */
@@ -199,12 +202,15 @@ export function quickerSubtitle(
   const chosen = subtitles?.find((s) => s.index === index)
   if (!chosen?.url || chosen.isExternal || isAssCodec(chosen.codec)) return index
   if ((extractionSeconds(sizeBytes) ?? 0) <= EXTRACTION_BUDGET_SECONDS) return index
-  const separate = subtitles?.find(
+  const separate = (subtitles ?? []).filter(
     (s) =>
       s.isExternal &&
       s.url &&
       s.isForced === chosen.isForced &&
       languagesMatch(s.language, chosen.language),
   )
-  return separate?.index ?? index
+  const sameKind = separate.find(
+    (s) => Boolean(s.isHearingImpaired) === Boolean(chosen.isHearingImpaired),
+  )
+  return (sameKind ?? separate[0])?.index ?? index
 }

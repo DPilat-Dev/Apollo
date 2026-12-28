@@ -876,22 +876,7 @@ export function Player() {
       setAutoDrop({ itemId: activeItemId, bps: next })
     }
 
-    const onSeeked = () => {
-      // Going to the resume point is part of opening the stream, not a skip.
-      if (playedRef.current) seekedAtRef.current = Date.now()
-    }
-
-    const onWaiting = () => {
-      const afterSeek = Date.now() - seekedAtRef.current < SEEK_SETTLE_MS
-      const cause: Stall['cause'] =
-        video.seeking || afterSeek
-          ? 'seek'
-          : playedRef.current
-            ? 'playback'
-            : 'startup'
-      // Long enough, and a freeze after a skip is a stream that does not fit.
-      const settling = cause === 'seek' && !video.seeking
-      const limit = settling ? SEEK_STALL_MS : LONG_STALL_MS
+    const time = (cause: Stall['cause'], limit: number, counts = cause) => {
       stallStartRef.current = { at: Date.now(), cause }
       countedRef.current = false
       clearLongTimer()
@@ -905,8 +890,30 @@ export function Player() {
         const start = stallStartRef.current
         if (!start) return
         countedRef.current = true
-        record({ at: start.at, durationMs: limit, cause: settling ? 'playback' : start.cause })
+        record({ at: start.at, durationMs: limit, cause: counts })
       }, limit)
+    }
+    // Frozen this long, a skip is a stream that does not fit after all.
+    const timeSkip = () => time('seek', SEEK_STALL_MS, 'playback')
+
+    // Going to the resume point is part of opening the stream, not a skip.
+    const onSeeking = () => {
+      if (!playedRef.current) return
+      seekedAtRef.current = Date.now()
+      // Skipping while frozen sends no second `waiting`, so start over here.
+      if (stallStartRef.current) timeSkip()
+    }
+    const onSeeked = () => {
+      if (playedRef.current) seekedAtRef.current = Date.now()
+    }
+
+    const onWaiting = () => {
+      if (!playedRef.current) return time(video.seeking ? 'seek' : 'startup', LONG_STALL_MS)
+      if (!video.seeking && Date.now() - seekedAtRef.current >= SEEK_SETTLE_MS) {
+        return time('playback', LONG_STALL_MS)
+      }
+      // One freeze can say `waiting` both before and after the seek lands.
+      if (!stallStartRef.current) timeSkip()
     }
 
     const onPlaying = () => {
@@ -918,10 +925,12 @@ export function Player() {
       record({ at: start.at, durationMs: Date.now() - start.at, cause: start.cause })
     }
 
+    video.addEventListener('seeking', onSeeking)
     video.addEventListener('seeked', onSeeked)
     video.addEventListener('waiting', onWaiting)
     video.addEventListener('playing', onPlaying)
     return () => {
+      video.removeEventListener('seeking', onSeeking)
       video.removeEventListener('seeked', onSeeked)
       video.removeEventListener('waiting', onWaiting)
       video.removeEventListener('playing', onPlaying)
@@ -2105,6 +2114,7 @@ export function Player() {
           delivery={describeDelivery(
             plan,
             convertedOnlyUrl === plan.url || convertsPicture(plan, burnedSubIndex != null),
+            !supportsMediaSource(),
           )}
           segments={segments.data}
           onClose={() => setShowStats(false)}

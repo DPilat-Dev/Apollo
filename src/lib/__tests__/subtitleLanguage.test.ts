@@ -270,6 +270,15 @@ describe('quickerSubtitle', () => {
     expect(quickerSubtitle(2, [inside, { ...separate, url: undefined }], film)).toBe(2)
   })
 
+  it('prefers a separate file of the same kind, with or without sounds described', () => {
+    const sdh = { ...separate, isHearingImpaired: true }
+    const plain = { ...separate, index: 8 }
+    expect(quickerSubtitle(2, [inside, sdh, plain], film)).toBe(8)
+    expect(quickerSubtitle(2, [{ ...inside, isHearingImpaired: true }, plain, sdh], film)).toBe(7)
+    // The other kind still beats reading the whole film.
+    expect(quickerSubtitle(2, [inside, sdh], film)).toBe(7)
+  })
+
   it('keeps ASS, whose signs a plain file would lose', () => {
     expect(quickerSubtitle(2, [{ ...inside, codec: 'ass' }, separate], film)).toBe(2)
   })

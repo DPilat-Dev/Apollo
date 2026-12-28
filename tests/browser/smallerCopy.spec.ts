@@ -297,6 +297,30 @@ test('puts a short freeze after a skip down to the skip, not the connection', as
   await expect(page).toHaveURL(/\/watch\/hd$/)
 })
 
+test('switches when a skip never lands', async ({ context, page }) => {
+  await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
+  await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))
+  await context.route(/\/Playback\/BitrateTest/, route => route.fulfill({ body: Buffer.alloc(2_000_000) }))
+  await page.clock.install()
+  await page.goto('/watch/uhd')
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  await page.locator('video').evaluate((v: HTMLVideoElement) => {
+    Object.defineProperty(v, 'seeking', { configurable: true, value: true })
+    v.dispatchEvent(new Event('seeking'))
+    v.dispatchEvent(new Event('waiting'))
+  })
+  await page.clock.fastForward(15_000)
+  await expect(page).toHaveURL(/\/watch\/uhd$/)
+  // The skip lands with no picture, and `waiting` again: still the same freeze.
+  await page.locator('video').evaluate((v: HTMLVideoElement) => {
+    Reflect.deleteProperty(v, 'seeking')
+    v.dispatchEvent(new Event('seeked'))
+    v.dispatchEvent(new Event('waiting'))
+  })
+  await page.clock.fastForward(6_000)
+  await expect(page).toHaveURL(/\/watch\/hd$/)
+})
+
 test('still switches after a freeze that no skip explains', async ({ context, page }) => {
   await mockLibrary(context, true, { position: 0, playsAbove: 50_000_000 })
   await context.addInitScript(() => localStorage.setItem('liteflix.settings', JSON.stringify({ maxBitrate: 0 })))

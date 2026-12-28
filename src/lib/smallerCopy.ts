@@ -57,11 +57,22 @@ export function convertsPicture(plan: StreamPlan, burnsSubtitles = false): boole
   return reasons.split(',').some((reason) => PICTURE_REASONS.has(reason.trim()))
 }
 
-/** What the server does to a stream, in words a viewer can use. */
-export function describeDelivery(plan: StreamPlan, convertsThePicture: boolean): string {
+/**
+ * What the server does to a stream, in words a viewer can use.
+ *
+ * `browserPicks` is for native HLS, where the browser chooses a variant and
+ * never says which. For an HDR file one of them is converted: see above.
+ */
+export function describeDelivery(
+  plan: StreamPlan,
+  convertsThePicture: boolean,
+  browserPicks = false,
+): string {
   if (plan.playMethod === 'DirectPlay') return 'Original file'
   if (plan.playMethod === 'DirectStream') return 'Original picture and sound'
   if (convertsThePicture) return 'Converting the picture'
+  const range = videoOf(plan.mediaSource)?.VideoRangeType
+  if (browserPicks && plan.isHls && range !== 'SDR') return 'Repackaged, picture may be converted'
   return /[?&]TranscodeReasons=[^&]*Audio/.test(plan.url)
     ? 'Original picture, converting sound only'
     : 'Original picture'
