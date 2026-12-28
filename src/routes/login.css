@@ -1,3 +1,6 @@
+/* Safari colors its bars from the page background, so the fade ends in it.
+   The same two colors are in Login.tsx for browsers that use theme-color. */
+html:has(.lf-login), html:has(.lf-login) body { background-color: #0f0f10; }
 .lf-login {
   --panel: #171719;
   --line: #39393e;
@@ -8,7 +11,7 @@
   --error: #ff99a5;
   color-scheme: dark;
   color: var(--action);
-  background: linear-gradient(145deg,#292929,#121212 55%,#060606);
+  background: linear-gradient(#0f0f10,#242426,#0f0f10);
   min-height: 100dvh;
   display: grid;
   place-items: center;
@@ -22,9 +25,10 @@
   inset: 0;
   z-index: -1;
   background: repeating-linear-gradient(55deg,transparent 0 12px,#8881 12px 13px);
-  mask-image: linear-gradient(black 15%,transparent 45%);
+  mask-image: linear-gradient(transparent,black 15%,transparent 45%);
 }
 @media (prefers-color-scheme: light) {
+  html:has(.lf-login), html:has(.lf-login) body { background-color: #e6e7e9; }
   .lf-login {
     color-scheme: light;
     --panel: #fcfcfc;
@@ -34,7 +38,7 @@
     --action: #1c1d20;
     --ink: white;
     --error: #a7192b;
-    background: linear-gradient(145deg,#e2e3e5,#f6f6f7 58%,#eeeeef);
+    background: linear-gradient(#e6e7e9,#f6f6f7,#e6e7e9);
   }
 }
 .lf-login main {
