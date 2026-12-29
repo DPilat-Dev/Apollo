@@ -69,6 +69,12 @@ Use your own Jellyfin URL. Include its base path only if you set one.
 For development, set `VITE_JELLYFIN_SERVER` to a browser-reachable address
 and run `npm run dev` on port 5173.
 
+To work on the look of the site without a server, run `npm run preview:local`
+and open port 5175. It has a made-up library and never contacts Jellyfin. Any
+sign-in details work; the password `wrong` and the TV code `111111` show their
+errors. Edits show up at once. Set `PREVIEW_HOST` to the address to listen on
+if you want to open it from another device.
+
 ## Environment variables
 
 | Variable | Default | What it does |

@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "playwright test",
-    "test:jellyfin": "bash tests/jellyfin/run.sh"
+    "test:jellyfin": "bash tests/jellyfin/run.sh",
+    "preview:local": "vite --config preview/vite.config.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",
