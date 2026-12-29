@@ -43,34 +43,31 @@ export function useSettingsSync(api: JellyfinApi | null | undefined, userId: str
   const settings = useSettings()
 
   /*
-    Nothing is pushed until the pull has finished. Otherwise the first render
+    Nothing is pushed until the pull succeeds. Otherwise the first render
     would send this device's defaults up and overwrite the very settings it is
     about to ask for.
 
     State rather than a ref, and that matters: the push effect below reads this
-    on the way in and returns early while it is false. A ref would never wake it
+    on the way in and returns early until the API matches. A ref would never wake it
     again, so a change made before the pull landed — or carried over from a
     previous visit — would sit unsent until something else happened to move a
     setting.
   */
-  const [pulled, setPulled] = useState(false)
+  const [pulled, setPulled] = useState<JellyfinApi | null>(null)
   const lastPushed = useRef<Settings | null>(null)
-  /** The other clients' entries in the shared bag, as last seen. */
-  const otherPrefs = useRef<Record<string, string | null>>({})
 
   useEffect(() => {
+    setPulled(null)
     if (!api || !userId) return
-    setPulled(false)
     let cancelled = false
 
     const pull = async () => {
       const prefs = await api.displayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT)
-      if (cancelled) return
-      otherPrefs.current = prefs?.CustomPrefs ?? {}
+      if (cancelled || !prefs) return
 
       const { settings: next, push } = reconcile({
         local: currentSettings(),
-        remote: decodeSettings(prefs?.CustomPrefs ?? null),
+        remote: decodeSettings(prefs.CustomPrefs ?? null),
         lastSynced: readLastSynced(),
       })
       if (next !== currentSettings()) applySettings(next)
@@ -81,18 +78,12 @@ export function useSettingsSync(api: JellyfinApi | null | undefined, userId: str
       */
       lastPushed.current = push ? null : next
       if (!push) writeLastSynced(next)
+      setPulled(api)
     }
 
-    pull()
-      .catch(() => {
-        // An older server, a user with no preferences yet, or no network.
-        // Local settings keep working, and pushing is still allowed — that is
-        // what creates the record the first time.
-        if (!cancelled) lastPushed.current = null
-      })
-      .finally(() => {
-        if (!cancelled) setPulled(true)
-      })
+    // Only a successful read can distinguish a first visit from an outage.
+    // On failure keep changes local until the next sync session.
+    void pull().catch(() => {})
 
     return () => {
       cancelled = true
@@ -100,13 +91,13 @@ export function useSettingsSync(api: JellyfinApi | null | undefined, userId: str
   }, [api, userId])
 
   useEffect(() => {
-    if (!api || !userId || !pulled) return
+    if (!api || !userId || pulled !== api) return
     const previous = lastPushed.current
     if (previous && !syncedPartChanged(previous, settings)) return
 
+    let cancelled = false
     const push = () => {
       const snapshot = currentSettings()
-      lastPushed.current = snapshot
       /*
         Read before write: the route replaces the whole record rather than
         patching it, so anything on it that Liteflix does not use has to be sent
@@ -114,26 +105,30 @@ export function useSettingsSync(api: JellyfinApi | null | undefined, userId: str
       */
       void api
         .displayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT)
-        .catch(() => null)
         .then((existing) => {
-          if (existing?.CustomPrefs) otherPrefs.current = existing.CustomPrefs
+          if (cancelled || !existing) return
           return api
             .saveDisplayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT, {
-              ...(existing ?? {}),
+              ...existing,
               Id: SYNC_PREFERENCES_ID,
               Client: SYNC_CLIENT,
-              CustomPrefs: { ...(existing?.CustomPrefs ?? {}), ...encodeSettings(snapshot) },
+              CustomPrefs: { ...(existing.CustomPrefs ?? {}), ...encodeSettings(snapshot) },
             })
             // Only once the server has it: an agreement neither side reached
             // would let the next load discard a change that never arrived.
-            .then(() => writeLastSynced(snapshot))
+            .then(() => {
+              if (cancelled) return
+              lastPushed.current = snapshot
+              writeLastSynced(snapshot)
+            })
         })
         .catch(() => {})
     }
 
     const timer = setTimeout(push, PUSH_DELAY_MS)
-
-
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [api, userId, settings, pulled])
 }
