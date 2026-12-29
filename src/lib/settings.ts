@@ -125,9 +125,7 @@ function subscribe(fn: () => void) {
 }
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
-  snapshot = { ...snapshot, [key]: value }
-  localStorage.setItem(KEY, JSON.stringify(snapshot))
-  listeners.forEach((fn) => fn())
+  applySettings({ ...snapshot, [key]: value })
 }
 
 /**
@@ -139,7 +137,11 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
  */
 export function applySettings(next: Settings) {
   snapshot = next
-  localStorage.setItem(KEY, JSON.stringify(snapshot))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(snapshot))
+  } catch {
+    // Keep in-memory preferences usable when storage is blocked.
+  }
   listeners.forEach((fn) => fn())
 }
 
@@ -200,8 +202,16 @@ export function writeLastSynced(settings: Settings) {
  * it — this one among them.
  */
 export function resetSettings() {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // The in-memory reset still applies.
+  }
+  resetSettingsInMemory()
+}
+
+export function resetSettingsInMemory() {
   snapshot = DEFAULT_SETTINGS
-  localStorage.removeItem(KEY)
   listeners.forEach((fn) => fn())
 }
 

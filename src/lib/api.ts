@@ -76,7 +76,7 @@ export interface SyncPlayReadyState {
   PlaylistItemId: string
 }
 
-const SESSION_KEY = 'liteflix.session'
+export const SESSION_KEY = 'liteflix.session'
 const DEVICE_KEY = 'liteflix.deviceId'
 
 export interface Session {
@@ -118,6 +118,8 @@ function randomUuid(): string {
   })
 }
 
+let temporaryDeviceId: string | undefined
+
 /** Stable per-browser id — Jellyfin ties playback sessions and "device" listings to it. */
 export function deviceId(): string {
   let id: string | null = null
@@ -127,20 +129,20 @@ export function deviceId(): string {
     // Private mode with storage blocked — fall through to a fresh id.
   }
   if (!id) {
-    id = randomUuid()
+    id = temporaryDeviceId ?? randomUuid()
     try {
       localStorage.setItem(DEVICE_KEY, id)
     } catch {
-      /* not persisting is survivable; the session still works */
+      temporaryDeviceId = id
     }
   }
   return id
 }
 
 export function loadSession(): Session | null {
-  const raw = localStorage.getItem(SESSION_KEY)
-  if (!raw) return null
   try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    if (!raw) return null
     const s = JSON.parse(raw) as Session
     return s.server && s.token && s.userId ? s : null
   } catch {
@@ -149,11 +151,20 @@ export function loadSession(): Session | null {
 }
 
 export function saveSession(s: Session) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(s))
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s))
+  } catch {
+    // Keep the new session in React only, and discard any stale saved token.
+    clearSession()
+  }
 }
 
 export function clearSession() {
-  localStorage.removeItem(SESSION_KEY)
+  try {
+    localStorage.removeItem(SESSION_KEY)
+  } catch {
+    // Storage may be disabled. Still complete the in-memory sign-out.
+  }
 }
 
 /**
