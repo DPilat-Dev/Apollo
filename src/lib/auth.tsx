@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { JellyfinApi, clearSession, loadSession, saveSession, type Session } from './api'
+import { JellyfinApi, SESSION_KEY, clearSession, loadSession, saveSession, type Session } from './api'
 import { signOut as jellyseerrSignOut } from './jellyseerr'
 import { forgetSignIn, purgeDeviceState, rememberSignIn } from './accounts'
-import { resetSettings } from './settings'
+import { resetSettingsInMemory } from './settings'
 import { clearPersistedCache } from './useQueryPersistence'
 import { onSessionExpired, resetSessionExpiry } from './sessionExpiry'
 
@@ -41,6 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(s)
   }, [])
 
+  const clearTab = useCallback(() => {
+    // The settings snapshot and query cache outlive the authenticated routes.
+    resetSettingsInMemory()
+    queryClient.clear()
+    setSession(null)
+  }, [queryClient])
+
   /**
    * Everything the outgoing person leaves behind, in one place.
    *
@@ -61,11 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (forgetProfile && session) forgetSignIn(session.server, session.userId)
       clearSession()
       purgeDeviceState()
-      // The storage purge takes liteflix.settings with it, but settings.ts holds
-      // a snapshot in module scope that outlives it — without this the next
-      // person inherits the last one's subtitle size until a reload.
-      resetSettings()
-      queryClient.clear()
+      clearTab()
       /*
         And the copy on disk. `queryClient.clear()` empties memory, but the
         persisted cache outlives the tab — leaving one account's library
@@ -73,9 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         thing that store must not do.
       */
       if (session) void clearPersistedCache(session.server, session.userId)
-      setSession(null)
     },
-    [queryClient, session],
+    [clearTab, session],
   )
 
   /*
@@ -95,8 +97,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     reads the notice and says what happened.
   */
   useEffect(() => {
+    if (!session) return
     return onSessionExpired(() => endSession(false))
-  }, [endSession])
+  }, [endSession, session])
+
+  // Only the initiating tab owns shared cleanup. Repeating it here could
+  // erase a replacement session or sign the next user out of Jellyseerr.
+  useEffect(() => {
+    if (!session) return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SESSION_KEY && event.key !== null) return
+      if (event.storageArea !== window.localStorage) return
+      const current = loadSession()
+      if (
+        current?.token === session.token &&
+        current.server === session.server &&
+        current.userId === session.userId
+      ) return
+      purgeDeviceState('tab')
+      resetSessionExpiry()
+      clearTab()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [clearTab, session])
 
   const value = useMemo<AuthValue>(
     () => ({

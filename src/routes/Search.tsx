@@ -13,6 +13,10 @@ type Filter = string
 export function Search() {
   const [params] = useSearchParams()
   const term = params.get('q') ?? ''
+  return <SearchResults key={term} term={term} />
+}
+
+function SearchResults({ term }: { term: string }) {
   const [filter, setFilter] = useState<Filter>('all')
 
   const groups = useSearchByLibrary(term)

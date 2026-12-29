@@ -304,11 +304,12 @@ export function dismissWelcomeOnDevice() {
  * leaks from either: the play queue lives in sessionStorage and a tab handed
  * over mid-shuffle keeps it otherwise.
  */
-export function purgeDeviceState() {
+export function purgeDeviceState(scope: 'device' | 'tab' = 'device') {
   // Reached through a function rather than named directly: touching
   // `localStorage` at all throws in some private-browsing modes, and taking
   // both references up front would let the first failure skip the second store.
-  for (const open of [() => localStorage, () => sessionStorage]) {
+  const stores = scope === 'tab' ? [() => sessionStorage] : [() => localStorage, () => sessionStorage]
+  for (const open of stores) {
     try {
       const store = open()
       // Listed through key(i) rather than Object.keys, and listed in full
