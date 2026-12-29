@@ -54,9 +54,10 @@ const madeUpServer: Plugin = {
   },
 }
 
-// envDir: a developer's own .env could point the site at a real Jellyfin server.
+// envPrefix: a developer's own VITE_JELLYFIN_SERVER, exported or in .env, would send sign-ins to a real
+// server. No variable has this prefix, so none reaches the page.
 export default mergeConfig(base, {
-  envDir: fileURLToPath(new URL('.', import.meta.url)),
+  envPrefix: 'NOT_USED_BY_THE_PREVIEW_',
   plugins: [madeUpServer],
   server: { host: process.env.PREVIEW_HOST ?? '127.0.0.1', port: 5175, strictPort: true },
 })
