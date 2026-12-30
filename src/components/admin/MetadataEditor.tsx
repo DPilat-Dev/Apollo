@@ -53,6 +53,7 @@ export function MetadataEditor({
   tool?: MetadataTool
 }) {
   const [draft, setDraft] = useState<BaseItemDto>(() => structuredClone(item))
+  const [lists, setLists] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState<string | null>(null)
   const [openTool, setOpenTool] = useState<MetadataTool | null>(tool ?? null)
   /*
@@ -224,20 +225,29 @@ export function MetadataEditor({
           <TextInput
             label="Genres"
             hint="Comma separated"
-            value={list(draft.Genres)}
-            onChange={(v) => set('Genres', parseList(v))}
+            value={lists.Genres ?? list(draft.Genres)}
+            onChange={(v) => {
+              setLists({ ...lists, Genres: v })
+              set('Genres', parseList(v))
+            }}
           />
           <TextInput
             label="Tags"
             hint="Comma separated"
-            value={list(draft.Tags)}
-            onChange={(v) => set('Tags', parseList(v))}
+            value={lists.Tags ?? list(draft.Tags)}
+            onChange={(v) => {
+              setLists({ ...lists, Tags: v })
+              set('Tags', parseList(v))
+            }}
           />
           <TextInput
             label="Studios"
             hint="Comma separated"
-            value={list(draft.Studios?.map((s) => s.Name ?? '').filter(Boolean))}
-            onChange={(v) => set('Studios', parseList(v).map((name) => ({ Name: name })))}
+            value={lists.Studios ?? list(draft.Studios?.map((s) => s.Name ?? '').filter(Boolean))}
+            onChange={(v) => {
+              setLists({ ...lists, Studios: v })
+              set('Studios', parseList(v).map((name) => ({ Name: name })))
+            }}
           />
         </div>
       </Section>
@@ -267,7 +277,7 @@ export function MetadataEditor({
           {update.isPending ? 'Saving…' : 'Save'}
         </button>
         <button
-          onClick={() => setDraft(structuredClone(item))}
+          onClick={() => { setLists({}); setDraft(structuredClone(item)) }}
           disabled={!dirty}
           className="rounded-lg border border-white/20 px-5 py-2 text-sm transition hover:border-white/45 disabled:opacity-35"
         >

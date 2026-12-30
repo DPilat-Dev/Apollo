@@ -144,14 +144,13 @@ adduser --system --group liteflix
 git clone https://github.com/KGBos/liteflix-web.git /opt/liteflix && cd /opt/liteflix
 # Set JELLYFIN_TARGET in /opt/liteflix/.env before starting
 npm ci && npm run build
-chown -R liteflix:liteflix /opt/liteflix
-git config --global --add safe.directory /opt/liteflix
 cp liteflix.service /etc/systemd/system/
 systemctl enable --now liteflix
 ```
 
-Run the updater as root inside the container. Both scripts choose the
-highest stable `vMAJOR.MINOR.PATCH` tag with `liteflix.service` and a
+For older, service-owned checkouts, [migrate to a root-owned install](docs/proxmox-lxc.md#4-updating)
+before running any updater. Run the updater as root inside the container. Both scripts choose the
+highest stable `vMAJOR.MINOR.PATCH` tag with `StateDirectory=liteflix` in the unit and a
 `/jf` route in `server/index.mjs`. Explicit versions must pass those same
 checks. With no compatible release the updater stops before checkout.
 Use `--edge` on each update if you want the current development branch.
@@ -501,7 +500,7 @@ the key somewhere any of them can read it.
 ### Changing the address
 
 Dashboard → Connections holds the Jellyseerr address, and saving it takes effect
-immediately — no restart. It is stored in `liteflix.runtime.json` beside the app
+immediately — no restart. It is stored in `liteflix.runtime.json` under `/var/lib/liteflix` for systemd installs
 and read by the proxy per request.
 
 Writing it requires Jellyfin administrator rights, and the server does not take

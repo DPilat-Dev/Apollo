@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { DemoNotice } from './components/DemoNotice'
 import { AuthProvider } from './lib/auth'
-import { SyncPlayProvider } from './lib/syncplay'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { registerServiceWorker } from './lib/registerSw'
 import { ApiError } from './lib/api'
@@ -44,9 +43,7 @@ createRoot(document.getElementById('root')!).render(
         */}
         <ErrorBoundary>
           <AuthProvider>
-            <SyncPlayProvider>
-              <App />
-            </SyncPlayProvider>
+            <App />
           </AuthProvider>
         </ErrorBoundary>
       </BrowserRouter>

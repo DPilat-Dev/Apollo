@@ -8,6 +8,7 @@ import { useSettingsSync } from './lib/useSettingsSync'
 import { useBandwidthWarmup } from './lib/useBandwidth'
 import { useQueryPersistence } from './lib/useQueryPersistence'
 import { useBranding } from './lib/branding'
+import { SyncPlayProvider } from './lib/syncplay'
 import { lazyWithReload } from './lib/lazyChunk'
 import { useScrollRestoration } from './lib/useScrollRestoration'
 import { useReducedMotion } from './lib/useReducedMotion'
@@ -186,7 +187,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <SyncPlayProvider key={session.userId}>
       {origin && !reduceMotion && <LoginReveal origin={origin} />}
       <Routes>
         {/* Fullscreen, chrome-free. */}
@@ -263,6 +264,6 @@ export default function App() {
       </Routes>
 
       {helpOpen && <ShortcutsModal onClose={closeHelp} />}
-    </>
+    </SyncPlayProvider>
   )
 }

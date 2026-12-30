@@ -298,6 +298,7 @@ function Dashboard() {
 
       {editingUser && (
         <UserEditor
+          key={editingUser.Id}
           user={editingUser}
           currentUserId={me.data?.Id ?? undefined}
           onClose={() => setEditing(null)}

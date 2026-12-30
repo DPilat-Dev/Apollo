@@ -4,8 +4,26 @@ import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 
+let policy = { EnableRemoteAccess: true, EnableContentDownloading: true, Provider: 'original' }
+const calls: string[] = []
 let closed = false
 const jellyfin = createServer((req, res) => {
+  if (req.url?.startsWith('/media/Users/target')) {
+    calls.push(req.method + ' ' + req.headers.authorization)
+    if (req.method === 'GET') {
+      res.end(JSON.stringify({ Id: 'target', Policy: policy }))
+    } else {
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        setTimeout(() => {
+          policy = JSON.parse(body)
+          res.writeHead(204).end()
+        }, 75)
+      })
+    }
+    return
+  }
   if (req.url === '/media/stream') {
     res.on('close', () => { closed = true })
     res.write('playing')
@@ -101,4 +119,20 @@ it('counts every spelling of the sign-in address against one limit', async () =>
   }
   for (const spelling of spellings) expect(await send('/jf' + spelling, 'POST', '192.0.2.9')).toBe(429)
   expect(await send('/jf/Users/AuthenticateByName', 'POST', '192.0.2.10')).toBe(200)
+})
+
+it('serializes two admin sessions without dropping untargeted policy fields', async () => {
+  const change = (session: string, key: string) => fetch(base + '/jf/Users/target/Policy', {
+    method: 'PATCH', headers: { Authorization: session },
+    body: JSON.stringify({ key, value: false }),
+  })
+  expect((await change('first', 'Unknown')).status).toBe(400)
+  const results = await Promise.all([
+    change('first', 'EnableRemoteAccess'),
+    change('second', 'EnableContentDownloading'),
+  ])
+  expect(results.map(r => r.status)).toEqual([200, 200])
+  expect(calls.map(call => call.split(' ')[0])).toEqual(['GET', 'POST', 'GET', 'POST'])
+  expect(calls.slice().sort()).toEqual(['GET first', 'GET second', 'POST first', 'POST second'])
+  expect(policy).toEqual({ EnableRemoteAccess: false, EnableContentDownloading: false, Provider: 'original' })
 })

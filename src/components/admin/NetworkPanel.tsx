@@ -33,6 +33,7 @@ export function NetworkPanel() {
   const query = useNetworkConfig()
   const save = useSaveNetworkConfig()
   const [draft, setDraft] = useState<Cfg | null>(null)
+  const [lines, setLines] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState<string | null>(null)
 
   // Edit a local copy so nothing is sent until Save is pressed.
@@ -124,8 +125,9 @@ export function NetworkPanel() {
               <span className="mb-1 block text-xs text-white/50">{l.label}</span>
               <textarea
                 rows={3}
-                value={((draft[l.key] as string[] | undefined) ?? []).join('\n')}
-                onChange={(e) =>
+                value={lines[l.key] ?? ((draft[l.key] as string[] | undefined) ?? []).join('\n')}
+                onChange={(e) => {
+                  setLines({ ...lines, [l.key]: e.target.value })
                   set(
                     l.key,
                     e.target.value
@@ -133,7 +135,7 @@ export function NetworkPanel() {
                       .map((s) => s.trim())
                       .filter(Boolean) as Cfg[typeof l.key],
                   )
-                }
+                }}
                 className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-mono text-xs outline-none focus:border-white/40"
               />
               <span className="mt-1 block text-xs text-white/35">{l.hint}</span>
@@ -159,6 +161,7 @@ export function NetworkPanel() {
         </button>
         <button
           onClick={() => {
+            setLines({})
             setDraft(query.data ?? null)
             setNotice(null)
           }}

@@ -1,3 +1,4 @@
+import { useDialog } from '../../lib/useDialog'
 import { useState } from 'react'
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useApi } from '../../lib/auth'
@@ -34,12 +35,13 @@ interface Props {
 export function UserEditor({ user, currentUserId, onClose }: Props) {
   const api = useApi()
   const [name, setName] = useState(user.Name ?? '')
+  const { dialogProps, titleId } = useDialog({ onClose })
   const [password, setPassword] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
   const updateUser = useUpdateUser()
-  const updatePolicy = useUpdateUserPolicy()
+  const updatePolicy = useUpdateUserPolicy(user.Id)
   const setUserPassword = useSetUserPassword()
   const resetPassword = useResetUserPassword()
   const deleteUser = useDeleteUser()
@@ -63,7 +65,7 @@ export function UserEditor({ user, currentUserId, onClose }: Props) {
   const togglePolicy = (key: PolicyKey) => {
     if (!policy || !userId) return
     setNotice(null)
-    updatePolicy.mutate({ userId, policy: { ...policy, [key]: !policy[key] } }, { onError: fail })
+    updatePolicy.mutate({ userId, key, value: !policy[key] }, { onError: fail })
   }
 
   const saveName = () => {
@@ -79,7 +81,7 @@ export function UserEditor({ user, currentUserId, onClose }: Props) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-ink-soft shadow-2xl">
+      <div {...dialogProps} className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-ink-soft shadow-2xl">
         <div className="sticky top-0 flex items-center justify-between border-b border-white/10 bg-ink-soft/95 px-5 py-4 backdrop-blur">
           <div className="flex items-center gap-3">
             <UserAvatar
@@ -91,7 +93,7 @@ export function UserEditor({ user, currentUserId, onClose }: Props) {
               className="size-9 rounded-full bg-white/10 font-bold"
             />
             <div>
-              <p className="font-semibold">{user.Name}</p>
+              <p id={titleId} className="font-semibold">{user.Name}</p>
               <p className="text-xs text-white/40">{isSelf ? 'This is you' : 'User account'}</p>
             </div>
           </div>
@@ -253,6 +255,7 @@ export function UserEditor({ user, currentUserId, onClose }: Props) {
 
 export function NewUserDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
+  const { dialogProps, titleId } = useDialog({ onClose })
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const createUser = useCreateUser()
@@ -260,8 +263,8 @@ export function NewUserDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-sm rounded-xl border border-white/10 bg-ink-soft p-5 shadow-2xl">
-        <h2 className="text-lg font-semibold">Add a user</h2>
+      <div {...dialogProps} className="relative w-full max-w-sm rounded-xl border border-white/10 bg-ink-soft p-5 shadow-2xl">
+        <h2 id={titleId} className="text-lg font-semibold">Add a user</h2>
         <p className="mt-1 text-xs text-white/45">
           Library access defaults to everything; narrow it afterwards if you need to.
         </p>
@@ -272,7 +275,6 @@ export function NewUserDialog({ onClose }: { onClose: () => void }) {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              autoFocus
               className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-white/40"
             />
           </label>

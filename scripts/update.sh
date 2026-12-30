@@ -16,9 +16,7 @@
 #
 # --edge is the escape hatch for a fix you need before you cut a version.
 #
-# Builds as root then hands ownership back, because the container has no sudo
-# and the service account is a --system user with no login shell.
-#
+# The service can write only to its separate systemd state directory.
 set -euo pipefail
 
 # Bash reads a script incrementally, by byte offset, while it runs. This script
@@ -40,7 +38,6 @@ fi
 
 APP_DIR="${APP_DIR:-/opt/liteflix}"
 SERVICE="${SERVICE:-liteflix}"
-OWNER="${OWNER:-liteflix}"
 REF="${LITEFLIX_REF:-}"
 FORCE=0
 BUILD=0
@@ -76,6 +73,12 @@ die() { printf '%s\n' "${RED}✗ $*${RESET}" >&2; exit 1; }
 
 cd "$APP_DIR"
 
+# Never trust service-owned hooks, scripts or dependencies in a root update.
+# Legacy installs need a fresh trusted checkout before running this updater.
+unsafe=$(find . ! -type l \
+  \( ! -user root -o -perm /022 \) -print -quit) || die "Cannot inspect checkout ownership"
+[[ -z "$unsafe" ]] || die "Unsafe checkout at $unsafe. Follow the migration in docs/proxmox-lxc.md."
+
 # ── The unit file ─────────────────────────────────────────────────────────
 #
 # systemd reads its own copy under /etc/systemd/system, so a change to the one
@@ -89,6 +92,8 @@ cd "$APP_DIR"
 sync_unit() {
   UNIT=/etc/systemd/system/${SERVICE}.service
   if [[ -f "$UNIT" && -f "$APP_DIR/liteflix.service" ]]; then
+    grep -qx 'StateDirectory=liteflix' "$APP_DIR/liteflix.service" ||
+      die "This unit lacks a separate runtime directory. Choose a newer release."
     installed_port=$(sed -n 's/^Environment=PORT=\(.*\)$/\1/p' "$UNIT" | head -n 1)
     rendered=$(mktemp)
     if [[ -n "$installed_port" ]]; then
@@ -113,18 +118,13 @@ if [[ $SERVICE_ONLY -eq 1 ]]; then
 fi
 
 
-# Taken from the remote rather than hard-coded, so a fork updates from itself.
-REPO=$(git config --get remote.origin.url 2>/dev/null \
-  | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-REPO="${LITEFLIX_REPO:-${REPO:-DPilat-Dev/Liteflix}}"
+origin_url=$(git config --get remote.origin.url) || die "No origin configured in $APP_DIR"
+REPO=$(printf '%s\n' "$origin_url" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+REPO="${LITEFLIX_REPO:-$REPO}"
 
 # How long to wait for a release artifact that has not appeared yet, in
 # seconds. Zero restores the old behaviour of believing the first 404.
 ARTIFACT_WAIT="${LITEFLIX_ARTIFACT_WAIT:-180}"
-
-# The checkout is owned by the service account, so git refuses to touch it as
-# root until told this is deliberate.
-git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 
 before=$(git rev-parse --short HEAD)
 was=$(git describe --tags --exact-match 2>/dev/null || echo "$before")
@@ -136,7 +136,7 @@ git fetch --quiet --tags --force --prune --prune-tags origin
 
 # Both scripts run standalone. Check the candidate tree, never the running copy.
 compatible_release() {
-  git cat-file -e "$1:liteflix.service" 2>/dev/null &&
+  git grep -q '^StateDirectory=liteflix$' "$1" -- liteflix.service &&
     git grep -q -E "['\"]/jf(/|['\"])" "$1" -- server/index.mjs
 }
 
@@ -152,11 +152,18 @@ if [[ -z "$REF" ]]; then
   refspec="refs/tags/$REF"
 else
   refspec=$REF
+  if git show-ref --verify --quiet "refs/tags/$REF"; then
+    refspec="refs/tags/$REF"
+  elif git show-ref --verify --quiet "refs/remotes/origin/$REF"; then
+    refspec="refs/remotes/origin/$REF"
+  elif git show-ref --verify --quiet "refs/heads/$REF"; then
+    die "No such branch on origin: $REF"
+  fi
 fi
 
 commit=$(git rev-parse --verify --quiet --end-of-options "${refspec}^{commit}") ||
   die "No such tag or branch: $REF"
-compatible_release "$commit" || die "$REF lacks liteflix.service or the /jf proxy. Use --edge to follow main explicitly."
+compatible_release "$commit" || die "$REF lacks an isolated service state directory or the /jf proxy. Use --edge to follow main explicitly."
 target=$(git rev-parse --short "$commit")
 
 healthy() {
@@ -261,8 +268,7 @@ fetch_prebuilt() {
   # the live one is a broken site with no way back.
   rm -rf "$tmp/unpack" && mkdir -p "$tmp/unpack"
   # --no-same-owner: root would otherwise restore whatever uid the archive
-  # records, which is the build machine's and means nothing here. The chown at
-  # the end of this script is what decides who owns these files.
+  # records, which is the build machine's and means nothing here. Keep files root-owned.
   tar -xzf "$tmp/$asset" -C "$tmp/unpack" --no-same-owner || return 1
   [[ -f "$tmp/unpack/dist/index.html" ]] || return 1
 
@@ -307,7 +313,6 @@ fi
 
 [[ -s "$stage/next/index.html" ]] || die "Missing built page"
 sync_unit
-chown -R "$OWNER:$OWNER" "$APP_DIR"
 if [[ -d "$APP_DIR/dist" ]]; then mv "$APP_DIR/dist" "$stage/previous"; fi
 mv "$stage/next" "$APP_DIR/dist"
 systemctl restart "$SERVICE"

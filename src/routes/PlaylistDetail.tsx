@@ -23,12 +23,25 @@ export function PlaylistDetail() {
   const { playlistId } = useParams<{ playlistId: string }>()
   const api = useApi()
   const navigate = useNavigate()
-  const { data: playlist } = useItem(playlistId)
-  const { data: items, isLoading } = usePlaylistItems(playlistId)
+  const metadata = useItem(playlistId)
+  const playlist = metadata.data
+  const verified = !!playlistId && playlist?.Id === playlistId && playlist.Type === 'Playlist'
+  const contents = usePlaylistItems(verified ? playlistId : undefined)
+  const items = contents.data
   const remove = useRemoveFromPlaylist()
   const move = useMovePlaylistItem()
   const destroy = useDeletePlaylist()
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+
+  if (metadata.isPending || (verified && contents.isPending)) return <p role="status" className="p-24">Loading playlist…</p>
+  if (!verified || metadata.isError || contents.isError) {
+    return (
+      <div role="alert" className="p-24">
+        This playlist could not be loaded.
+        <button className="ml-4 underline" onClick={() => navigate('/playlists')}>Back to playlists</button>
+      </div>
+    )
+  }
 
   const entries = items ?? []
   const first = entries[0]
@@ -99,13 +112,7 @@ export function PlaylistDetail() {
         </div>
       </div>
 
-      {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="skeleton h-16 rounded-lg" />
-          ))}
-        </div>
-      ) : entries.length === 0 ? (
+      {entries.length === 0 ? (
         <p className="text-sm text-white/45">
           Nothing in here yet. Open any title and use “Add to playlist”.
         </p>
@@ -193,7 +200,8 @@ export function PlaylistDetail() {
       )}
 
       <div className="mt-10">
-        {confirmDelete ? (
+        {destroy.isError && <p role="alert">The playlist could not be deleted.</p>}
+        {confirmId === playlistId ? (
           <div className="max-w-md rounded-lg border border-accent/40 bg-accent/10 p-3">
             <p className="text-sm">
               Delete <strong>{playlist?.Name}</strong>?
@@ -216,7 +224,7 @@ export function PlaylistDetail() {
                 {destroy.isPending ? 'Deleting…' : 'Yes, delete'}
               </button>
               <button
-                onClick={() => setConfirmDelete(false)}
+                onClick={() => setConfirmId(null)}
                 className="rounded border border-white/20 px-4 py-2 text-sm transition hover:border-white/45"
               >
                 Cancel
@@ -225,7 +233,7 @@ export function PlaylistDetail() {
           </div>
         ) : (
           <button
-            onClick={() => setConfirmDelete(true)}
+            onClick={() => setConfirmId(playlistId)}
             className="text-xs text-white/40 underline underline-offset-4 transition hover:text-accent"
           >
             Delete this playlist

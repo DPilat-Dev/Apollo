@@ -15,13 +15,12 @@ export function SyncPlayMenu() {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
 
+  const refreshGroups = sync?.refreshGroups
   useEffect(() => {
-    if (open) void sync?.refreshGroups()
-  }, [open, sync])
+    if (open) void refreshGroups?.()
+  }, [open, refreshGroups])
 
-  // Above the early return, and unconditional: closing an already-closed menu
-  // is a no-op, so it needs no guard of its own.
-  useDismissOnEscape(() => setOpen(false))
+  useDismissOnEscape(() => setOpen(false), open)
 
   if (!sync) return null
 

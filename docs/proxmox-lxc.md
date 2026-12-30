@@ -38,7 +38,7 @@ apt update && apt install -y curl git ca-certificates
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt install -y nodejs
 
-adduser --system --group --home /opt/liteflix liteflix
+adduser --system --group --no-create-home --home /opt/liteflix liteflix
 git clone https://github.com/KGBos/liteflix-web.git /opt/liteflix
 cd /opt/liteflix
 
@@ -47,7 +47,6 @@ nano .env
 
 npm ci
 npm run build
-chown -R liteflix:liteflix /opt/liteflix
 ```
 
 ## 3. Run it under systemd
@@ -61,14 +60,22 @@ systemctl status liteflix --no-pager
 
 Liteflix is now on `http://<container-ip>:4173`.
 
-The unit is hardened: `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
-and write access limited to `/opt/liteflix` — which it needs because
-`liteflix.runtime.json` (the Jellyseerr address) lives there.
+The root-owned checkout stays read-only to the service. systemd creates
+`/var/lib/liteflix` for writable settings in `liteflix.runtime.json`.
 
 ## 4. Updating
 
+**Migrate old service-owned installations first.** Do not run the old updater
+as root or reuse the old Git directory, dependencies or scripts. Stop the
+service, move the old checkout aside for backup, and repeat steps 2 and 3
+from a trusted source in a fresh root-owned directory. Recreate the settings
+in `.env` from verified values. Re-enter the Jellyseerr address through the
+dashboard. Keep any custom port in the new unit. Remove the obsolete Git
+trust exception with `git config --global --unset-all safe.directory '^/opt/liteflix$'`
+if present. Verify the new installation before retiring the backup.
+
 By default the updater selects the highest stable `vMAJOR.MINOR.PATCH` tag
-that includes `liteflix.service` and the Jellyfin `/jf` proxy. If none qualify,
+that includes `StateDirectory=liteflix` in its unit and the Jellyfin `/jf` proxy. If none qualify,
 it stops before checkout. To use the development branch, run
 `/opt/liteflix/scripts/update.sh --edge` inside the container. Repeat the flag
 for each development update, including the first upgrade from an older
@@ -93,14 +100,7 @@ server checkout or systemd unit. Check `journalctl -u liteflix` if startup fails
 
 Two things worth knowing if you ever do it by hand. A minimal Debian container
 has **no `sudo`**, so `sudo -u liteflix …` will not work; you are already root.
-And because the checkout is owned by `liteflix`, git refuses to operate on it as
-root until you allow it once:
-
-```bash
-git config --global --add safe.directory /opt/liteflix
-```
-
-The installer does this for you. `.env` and `liteflix.runtime.json` are gitignored,
+`.env` is gitignored and `/var/lib/liteflix/liteflix.runtime.json` lives outside the checkout,
 so an update never overwrites your configuration.
 
 ## 5. Jellyfin connectivity

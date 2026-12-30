@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type {
   BaseItemDto,
   MediaSourceInfo,
@@ -31,19 +31,6 @@ export function MediaTracks({
   const source =
     sources.find((s) => s.Id === selection.mediaSourceId) ?? sources[0] ?? null
 
-  // Default to the file's own preferred tracks until the user picks otherwise.
-  useEffect(() => {
-    if (!source) return
-    if (selection.mediaSourceId === source.Id) return
-    const audio = streamsOf(source, 'Audio')
-    onChange({
-      mediaSourceId: source.Id ?? undefined,
-      audioIndex: (audio.find((s) => s.IsDefault) ?? audio[0])?.Index ?? undefined,
-      subtitleIndex: null,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source?.Id])
-
   if (!source) return null
 
   const video = streamsOf(source, 'Video')
@@ -63,7 +50,7 @@ export function MediaTracks({
               value: s.Id ?? '',
               label: versionLabel(s),
             }))}
-            onChange={(value) => onChange({ ...selection, mediaSourceId: value })}
+            onChange={(value) => onChange({ mediaSourceId: value })}
           />
         )}
 
@@ -93,20 +80,21 @@ export function MediaTracks({
 
         <Picker
           label={`Audio${audio.length ? ` · ${audio.length} track${audio.length > 1 ? 's' : ''}` : ''}`}
-          value={String(selection.audioIndex ?? '')}
+          value={String(selection.audioIndex ?? (audio.find(s => s.IsDefault) ?? audio[0])?.Index ?? '')}
           options={audio.map((s) => ({
             value: String(s.Index),
             label: s.DisplayTitle ?? describeAudio(s),
           }))}
           empty="No audio tracks"
-          onChange={(value) => onChange({ ...selection, audioIndex: Number(value) })}
+          onChange={(value) => onChange({ ...selection, mediaSourceId: source.Id ?? undefined, audioIndex: Number(value) })}
         />
 
         <Picker
           label={`Subtitles${subs.length ? ` · ${subs.length} track${subs.length > 1 ? 's' : ''}` : ''}`}
-          value={selection.subtitleIndex == null ? '' : String(selection.subtitleIndex)}
+          value={selection.subtitleIndex === undefined ? 'auto' : String(selection.subtitleIndex ?? -1)}
           options={[
-            { value: '', label: 'Off' },
+            { value: 'auto', label: 'Automatic' },
+            { value: '-1', label: 'Off' },
             ...subs.map((s) => ({
               value: String(s.Index),
               label: `${s.DisplayTitle ?? s.Language ?? `Track ${s.Index}`}${
@@ -115,7 +103,11 @@ export function MediaTracks({
             })),
           ]}
           onChange={(value) =>
-            onChange({ ...selection, subtitleIndex: value === '' ? null : Number(value) })
+            onChange({
+              ...selection,
+              mediaSourceId: source.Id ?? undefined,
+              subtitleIndex: value === 'auto' ? undefined : value === '-1' ? null : Number(value),
+            })
           }
         />
       </div>
@@ -199,11 +191,15 @@ export function trackParams(selection: TrackSelection): string {
   const params = new URLSearchParams()
   if (selection.mediaSourceId) params.set('source', selection.mediaSourceId)
   if (selection.audioIndex != null) params.set('audio', String(selection.audioIndex))
-  if (selection.subtitleIndex != null) params.set('subtitle', String(selection.subtitleIndex))
+  if (selection.subtitleIndex !== undefined) params.set('subtitle', String(selection.subtitleIndex ?? -1))
   const query = params.toString()
   return query ? `?${query}` : ''
 }
 
-export function useTrackSelection() {
-  return useState<TrackSelection>({})
+export function useTrackSelection(itemId?: string) {
+  const [choice, setChoice] = useState<{ itemId?: string; tracks: TrackSelection }>({ tracks: {} })
+  return [
+    choice.itemId === itemId ? choice.tracks : {},
+    (tracks: TrackSelection) => setChoice({ itemId, tracks }),
+  ] as const
 }

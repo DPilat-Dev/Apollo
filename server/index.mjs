@@ -9,10 +9,11 @@ import https from 'node:https'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { getTrustedJellyfinServer, handleConfigRequest, proxyJellyseerr, readConfig } from './runtime.mjs'
+import { patchPolicy } from './policy.mjs'
 import { wantsSpaFallback, contentTypeFor, pickVariant } from './static.mjs'
 
 const PORT = Number(process.env.PORT ?? 4173)
-const DIST = process.env.LITEFLIX_DIST ?? path.resolve(process.cwd(), 'dist')
+const DIST = path.resolve(process.env.LITEFLIX_DIST || 'dist')
 const LOGIN_LIMIT_MAX = 10
 const LOGIN_LIMIT_WINDOW_MS = 5 * 60 * 1000
 const loginAttempts = new Map()
@@ -114,6 +115,11 @@ async function proxyJellyfin(req, res) {
     res.end('Jellyfin is not configured')
     return true
   }
+  const policy = /^\/Users\/([a-z0-9-]+)\/Policy$/i.exec(stripped)
+  if (req.method === 'PATCH' && policy) {
+    await patchPolicy(req, res, base, policy[1])
+    return true
+  }
   const target = new URL(base + stripped)
   const lib = target.protocol === 'https:' ? https : http
 
@@ -173,7 +179,9 @@ const server = http.createServer(async (req, res) => {
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0])
   const candidate = path.resolve(DIST, `.${urlPath}`)
-  const safe = candidate.startsWith(DIST) ? candidate : DIST
+  const relative = path.relative(DIST, candidate)
+  const outside = relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+  const safe = outside ? DIST : candidate
 
   const hit = existsSync(safe) && statSync(safe).isFile()
   if (!hit && !wantsSpaFallback(urlPath)) {

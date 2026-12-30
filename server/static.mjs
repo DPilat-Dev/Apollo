@@ -20,10 +20,11 @@ import path from 'node:path'
  * Requiring `Accept: text/html` as well was too strict and 404'd the site for
  * anything that does not send it — curl, health checks, link unfurlers, and
  * any client whose Accept header is rewritten in transit. A route is a route
- * whoever is asking, so only the extension is consulted.
+ * whoever is asking. Person names are the exception to the extension check
+ * because the last part of a name can contain a period.
  */
 export function wantsSpaFallback(urlPath) {
-  return path.extname(urlPath) === ''
+  return /^\/person\/[^/]+\/?$/.test(urlPath) || path.extname(urlPath) === ''
 }
 
 const MIME = {

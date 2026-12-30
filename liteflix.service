@@ -3,7 +3,6 @@
 #   adduser --system --group liteflix
 #   git clone <repo> /opt/liteflix && cd /opt/liteflix
 #   npm ci && npm run build
-#   chown -R liteflix:liteflix /opt/liteflix
 #   cp liteflix.service /etc/systemd/system/
 #   systemctl enable --now liteflix
 #
@@ -32,7 +31,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/liteflix
+StateDirectory=liteflix
+StateDirectoryMode=0750
+Environment=LITEFLIX_CONFIG=/var/lib/liteflix/liteflix.runtime.json
 
 [Install]
 WantedBy=multi-user.target

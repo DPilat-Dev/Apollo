@@ -16,18 +16,19 @@ function install(fin: string, seerr: string) {
       cwd: root, encoding: 'utf8',
       env: { PATH: process.env.PATH, JELLYFIN_URL: fin, JELLYSEERR_URL: seerr },
       input: `
+        mkdir state
         CTID=100 PORT=4173
         die() { exit 9; }
         pct() { shift 3; "$@"; }
         run() { bash -c "$1"; }
         ${validation}
-        ${config.replaceAll('/opt/liteflix/', './')}
+        ${config.replaceAll('/opt/liteflix/', './').replaceAll('/var/lib/liteflix', './state')}
       `,
     })
     if (result.status !== 0) return result.status
     return {
       fin: parseEnv(readFileSync(join(root, '.env'), 'utf8')).JELLYFIN_TARGET,
-      seerr: seerr && JSON.parse(readFileSync(join(root, 'liteflix.runtime.json'), 'utf8')).jellyseerrTarget,
+      seerr: seerr && JSON.parse(readFileSync(join(root, 'state', 'liteflix.runtime.json'), 'utf8')).jellyseerrTarget,
     }
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -46,4 +47,16 @@ it.each(['\n', '\r'])('rejects line breaks in either address (%j)', separator =>
   const bad = good + separator + 'second'
   expect(install(bad, good)).toBe(9)
   expect(install(good, bad)).toBe(9)
+})
+
+it('keeps the checkout read-only to the service on installation and update', () => {
+  const unit = readFileSync('liteflix.service', 'utf8')
+  expect(unit).toContain('ProtectSystem=strict')
+  expect(unit).toContain('StateDirectory=liteflix')
+  expect(unit).toContain('LITEFLIX_CONFIG=/var/lib/liteflix/liteflix.runtime.json')
+  expect(unit).not.toContain('ReadWritePaths=/opt/liteflix')
+  for (const source of [script, readFileSync('scripts/update.sh', 'utf8')]) {
+    expect(source).not.toContain('chown -R')
+    expect(source).not.toContain('safe.directory')
+  }
 })
