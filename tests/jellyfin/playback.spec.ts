@@ -158,6 +158,20 @@ test('real Jellyfin signs in, browses, plays, resumes and transcodes in Chromium
   await expect.poll(() => savedPosition(id)).toBeCloseTo(pausedAt, 1)
   await page.context().close()
 
+  if (!process.env.LITEFLIX_COMPARE_BASELINE) {
+    // A failed transfer must leave the existing server-side bookmark intact.
+    const interrupted = await signIn()
+    await interrupted.route(url => url.origin === server && /^\/videos\//i.test(url.pathname),
+      route => route.abort())
+    await interrupted.goto('/watch/' + id)
+    await expect(interrupted.getByRole('button', { name: 'Retry', exact: true })).toBeVisible({ timeout: 35_000 })
+    await interrupted.keyboard.press('Escape')
+    await expect(interrupted.locator('video')).toHaveCount(0)
+    await interrupted.waitForLoadState('networkidle')
+    expect(await savedPosition(id)).toBeCloseTo(pausedAt, 1)
+    await interrupted.context().close()
+  }
+
   const reopened = await signIn()
   await reopened.getByRole('button', { name: 'Resume ' + title, exact: true }).click()
   await reopened.waitForURL('**/watch/' + id)
@@ -181,6 +195,18 @@ test('real Jellyfin signs in, browses, plays, resumes and transcodes in Chromium
   const encoded = await frame(reopened)
   expect(await frame(reopened)).toBeGreaterThan(encoded)
   await reopened.context().close()
+
+  if (!process.env.LITEFLIX_COMPARE_BASELINE) {
+    const detail = await signIn({ probe: 0 })
+    await detail.goto('/item/' + movieIds.get('DP Fast'))
+    await expect(detail.getByText('Video & Audio', { exact: true })).toBeVisible()
+    const negotiation = detail.waitForRequest(req => req.url().includes('/PlaybackInfo'))
+    await detail.getByRole('button', { name: 'Play', exact: true }).click()
+    const body = (await negotiation).postDataJSON()
+    expect(body.EnableDirectPlay).toBe(true)
+    expect(body.AudioStreamIndex).toBeUndefined()
+    await detail.context().close()
+  }
 
   // Both the candidate and its base must pass the same playback contract, but
   // the base may still convert a 1080p film for a slow connection.

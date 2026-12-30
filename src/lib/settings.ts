@@ -119,7 +119,7 @@ function read(): Settings {
 let snapshot = read()
 const listeners = new Set<() => void>()
 
-function subscribe(fn: () => void) {
+export function subscribe(fn: () => void) {
   listeners.add(fn)
   return () => listeners.delete(fn)
 }

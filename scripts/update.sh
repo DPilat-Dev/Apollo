@@ -113,18 +113,19 @@ if [[ $SERVICE_ONLY -eq 1 ]]; then
 fi
 
 
-# Taken from the remote rather than hard-coded, so a fork updates from itself.
-REPO=$(git config --get remote.origin.url 2>/dev/null \
-  | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-REPO="${LITEFLIX_REPO:-${REPO:-DPilat-Dev/Liteflix}}"
+# Trust only the selected checkout for the lifetime of this updater.
+checkout_root=$(pwd -P)
+config_index=${GIT_CONFIG_COUNT:-0}
+export "GIT_CONFIG_KEY_$config_index=safe.directory"
+export "GIT_CONFIG_VALUE_$config_index=$checkout_root"
+export GIT_CONFIG_COUNT=$((config_index + 1))
+origin_url=$(git config --get remote.origin.url) || die "No origin configured in $APP_DIR"
+REPO=$(printf '%s\n' "$origin_url" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+REPO="${LITEFLIX_REPO:-$REPO}"
 
 # How long to wait for a release artifact that has not appeared yet, in
 # seconds. Zero restores the old behaviour of believing the first 404.
 ARTIFACT_WAIT="${LITEFLIX_ARTIFACT_WAIT:-180}"
-
-# The checkout is owned by the service account, so git refuses to touch it as
-# root until told this is deliberate.
-git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 
 before=$(git rev-parse --short HEAD)
 was=$(git describe --tags --exact-match 2>/dev/null || echo "$before")
@@ -152,6 +153,13 @@ if [[ -z "$REF" ]]; then
   refspec="refs/tags/$REF"
 else
   refspec=$REF
+  if git show-ref --verify --quiet "refs/tags/$REF"; then
+    refspec="refs/tags/$REF"
+  elif git show-ref --verify --quiet "refs/remotes/origin/$REF"; then
+    refspec="refs/remotes/origin/$REF"
+  elif git show-ref --verify --quiet "refs/heads/$REF"; then
+    die "No such branch on origin: $REF"
+  fi
 fi
 
 commit=$(git rev-parse --verify --quiet --end-of-options "${refspec}^{commit}") ||

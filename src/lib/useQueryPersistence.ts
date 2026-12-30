@@ -46,7 +46,15 @@ export function useQueryPersistence(server: string | undefined, userId: string |
     idbGet<StoredCache>(key)
       .then((stored) => {
         if (cancelled) return
-        if (isUsable(stored)) hydrate(client, stored!.state)
+        if (isUsable(stored)) {
+          const state = stored!.state as ReturnType<typeof dehydrate>
+          // A restored snapshot is not a successful network read in this session.
+          for (const query of state.queries) {
+            query.state.dataUpdateCount = 0
+            query.state.errorUpdateCount = 0
+          }
+          hydrate(client, state)
+        }
       })
       .catch(() => {})
       .finally(() => {

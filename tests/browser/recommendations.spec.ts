@@ -151,6 +151,8 @@ test('offline recommendations reuse permitted metadata with no additional browse
       const selected = fixture.find((item) => item.Name === firstTitle)!
       await expect(page).toHaveURL('/item/' + selected.Id)
       await expect(page.getByRole('heading', { name: firstTitle, exact: true })).toBeVisible()
+      await page.goBack()
+      await expect(recommended.getByText(firstTitle).first()).toBeVisible()
       expect(forbidden).toEqual([])
       await page.evaluate(() => fetch('/jellyfin/Videos/fake-media/stream.mkv').catch(() => {}))
       expect(forbidden).toEqual(['/jellyfin/Videos/fake-media/stream.mkv'])

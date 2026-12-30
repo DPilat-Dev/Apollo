@@ -21,6 +21,7 @@ import {
  */
 describe('wantsSpaFallback', () => {
   it('serves the app for a route', () => {
+    expect(wantsSpaFallback('/person/Sam Jr.')).toBe(true)
     expect(wantsSpaFallback('/item/abc123')).toBe(true)
     expect(wantsSpaFallback('/settings')).toBe(true)
     expect(wantsSpaFallback('/')).toBe(true)

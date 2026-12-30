@@ -528,6 +528,9 @@ export class JellyfinApi {
   }
 
   async deletePlaylist(playlistId: string): Promise<void> {
+    // This endpoint can delete any library item. Check again at confirmation time.
+    const target = await this.item(playlistId)
+    if (target.Id !== playlistId || target.Type !== 'Playlist') throw new Error('Expected a playlist.')
     await this.request(`/Items/${playlistId}`, { method: 'DELETE' })
   }
 
@@ -908,8 +911,8 @@ export class JellyfinApi {
     )
   }
 
-  items(query: Query) {
-    return this.request<BaseItemDtoQueryResult>('/Items', {
+  async items(query: Query) {
+    const page = await this.request<BaseItemDtoQueryResult>('/Items', {
       query: {
         userId: this.userId,
         enableUserData: true,
@@ -918,6 +921,12 @@ export class JellyfinApi {
         ...query,
       },
     })
+    // An inconsistent total would keep infinite queries requesting the same offset.
+    if (typeof query.startIndex === 'number' && !page.Items?.length &&
+        (page.TotalRecordCount ?? 0) > query.startIndex) {
+      throw new Error('The library returned an incomplete page. Try loading it again.')
+    }
+    return page
   }
 
   resume(query: Query = {}) {

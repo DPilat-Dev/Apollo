@@ -65,7 +65,7 @@ export function RemoteControl({
   }
 
   // Escape leaves the picker exactly as the backdrop does.
-  useDismissOnEscape(dismiss)
+  useDismissOnEscape(dismiss, open)
 
   return (
     <div className="relative">

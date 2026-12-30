@@ -52,6 +52,14 @@ it.each(['install', 'update'])('%s checks the release tree before making changes
     commit('v1.9.0')
     git('tag', 'v2.0.0-rc.1')
     git('tag', '-a', 'v1.10.0', '-m', 'compatible')
+    if (mode === 'update') {
+      execFileSync('git', ['-C', checkout, 'branch', 'local-only'])
+      expect(select('local-only').status).toBe(1)
+      git('branch', 'remote-only')
+      const newest = git('rev-parse', '--short', 'HEAD')
+      expect(select('main').stdout.trim()).toBe('main ' + newest)
+      expect(select('remote-only').stdout.trim()).toBe('remote-only ' + newest)
+    }
     const chosen = select()
     expect(chosen.status, chosen.stderr).toBe(0)
     const sha = mode === 'install' ? git('rev-parse', 'HEAD') : git('rev-parse', '--short', 'HEAD')

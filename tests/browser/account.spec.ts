@@ -158,3 +158,79 @@ test('a new search shows matches outside the previously selected library', async
   await input.fill('two')
   await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible()
 })
+
+test('reverting a preference during a save queues the final value', async ({ page }) => {
+  await open(page, {})
+  const themes: string[] = []
+  let release!: () => void
+  const delayed = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/DisplayPreferences/**', async route => {
+    if (route.request().method() !== 'POST') {
+      return route.fulfill({ json: { CustomPrefs: { 'liteflix.settings': '{"theme":"dark"}' } } })
+    }
+    themes.push(JSON.parse(route.request().postDataJSON().CustomPrefs['liteflix.settings']).theme)
+    if (themes.length === 1) await delayed
+    await route.fulfill({ status: 204 })
+  })
+  await signIn(page)
+  const theme = page.getByLabel('Theme', { exact: true })
+  await expect(theme).toHaveValue('dark')
+  await theme.selectOption('light')
+  await expect.poll(() => themes).toEqual(['light'])
+  await theme.selectOption('dark')
+  release()
+  await expect.poll(() => themes).toEqual(['light', 'dark'])
+})
+
+test('the editor traps focus and consecutive changes preserve acknowledged flags', async ({ page }) => {
+  await open(page, {})
+  const users = ['Alice', 'Beth'].map(Name => ({
+    Id: Name, Name, Policy: { EnableRemoteAccess: true, EnableContentDownloading: true },
+  }))
+  let reads = 0
+  let release!: () => void
+  const refresh = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/Users/Me', route => route.fulfill({
+    json: { Id: 'viewer', Name: 'Viewer', Policy: { IsAdministrator: true } },
+  }))
+  await page.route('**/jf/Users', async route => {
+    if (++reads === 2) await refresh
+    return route.fulfill({ json: users })
+  })
+  const changes: boolean[][] = []
+  await page.route('**/Users/Alice/Policy', route => {
+    const policy = route.request().postDataJSON()
+    changes.push([policy.EnableRemoteAccess, policy.EnableContentDownloading])
+    users[0].Policy = policy
+    return route.fulfill({ status: 204 })
+  })
+  await signIn(page)
+  await page.getByRole('link', { name: 'Open dashboard' }).click()
+  await page.getByRole('button', { name: 'Users', exact: true }).click()
+  const row = page.getByRole('button', { name: /Alice/ })
+  await row.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Alice' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(dialog.locator(':focus')).toHaveCount(1)
+  await dialog.getByRole('switch', { name: 'Remote access' }).click()
+  const downloads = dialog.getByRole('switch', { name: 'Downloads' })
+  await expect.poll(() => reads).toBe(2)
+  await expect(downloads).toBeDisabled()
+  release()
+  await downloads.click()
+  await expect.poll(() => changes).toEqual([[false, true], [false, false]])
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
+})
+
+test('a movie at a playlist address never offers deletion', async ({ page }) => {
+  await open(page, {})
+  await signIn(page)
+  await page.route('**/jf/Items/film?*', route => route.fulfill({
+    json: { Id: 'film', Type: 'Movie', Name: 'Film' },
+  }))
+  await page.goto('/playlist/film')
+  await expect(page.getByRole('alert')).toContainText('playlist could not be loaded')
+  await expect(page.getByText('Delete this playlist')).toHaveCount(0)
+})

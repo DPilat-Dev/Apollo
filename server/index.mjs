@@ -12,7 +12,7 @@ import { getTrustedJellyfinServer, handleConfigRequest, proxyJellyseerr, readCon
 import { wantsSpaFallback, contentTypeFor, pickVariant } from './static.mjs'
 
 const PORT = Number(process.env.PORT ?? 4173)
-const DIST = process.env.LITEFLIX_DIST ?? path.resolve(process.cwd(), 'dist')
+const DIST = path.resolve(process.env.LITEFLIX_DIST || 'dist')
 const LOGIN_LIMIT_MAX = 10
 const LOGIN_LIMIT_WINDOW_MS = 5 * 60 * 1000
 const loginAttempts = new Map()
@@ -173,7 +173,9 @@ const server = http.createServer(async (req, res) => {
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0])
   const candidate = path.resolve(DIST, `.${urlPath}`)
-  const safe = candidate.startsWith(DIST) ? candidate : DIST
+  const relative = path.relative(DIST, candidate)
+  const outside = relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+  const safe = outside ? DIST : candidate
 
   const hit = existsSync(safe) && statSync(safe).isFile()
   if (!hit && !wantsSpaFallback(urlPath)) {

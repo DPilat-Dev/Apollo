@@ -210,3 +210,73 @@ test('plays on an iPhone, which has no fullscreen for the page', async ({ browse
   expect(await opened()).toBe(2)
   await context.close()
 })
+
+test('an initial item failure can be retried', async ({ page, context }) => {
+  await mockJellyfin(context)
+  await page.route('**/Items/movie?*', route => route.fulfill({ status: 404 }), { times: 1 })
+  await page.goto(watch)
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  expect((await presentedFrame(page)).frames).toBeGreaterThan(0)
+})
+
+test('retry negotiates from the current position after a playback failure', async ({ page, context }) => {
+  await mockJellyfin(context)
+  await page.goto(watch)
+  await presentedFrame(page)
+  await page.locator('video').evaluate((v: HTMLVideoElement) => { v.currentTime = 20 })
+  await expect.poll(async () => (await presentedFrame(page)).time).toBeGreaterThan(19)
+  await page.locator('video').dispatchEvent('error')
+  const retry = page.waitForRequest(req => req.url().includes('/PlaybackInfo'))
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  expect((await retry).postDataJSON().StartTimeTicks).toBeGreaterThan(19 * ticksPerSecond)
+})
+
+test('Watch together fetches once and consumes Escape', async ({ page, context }) => {
+  await mockJellyfin(context)
+  let requests = 0
+  await page.route('**/SyncPlay/List', route => {
+    requests++
+    return route.fulfill({ json: requests > 3 ? [] : [{ GroupId: 'g', GroupName: 'Friends' }] })
+  })
+  await page.goto(watch)
+  await presentedFrame(page)
+  await page.getByTitle('Watch together').click()
+  await expect(page.getByText('Friends')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Friends')).toHaveCount(0)
+  await expect(page).toHaveURL(watch)
+  expect(requests).toBe(1)
+})
+
+async function queuedMovie(page: Page, ids: string[]) {
+  await mockJellyfin(page.context())
+  await page.addInitScript(ids => {
+    sessionStorage.setItem('liteflix.playQueue', JSON.stringify({
+      seriesId: 'playlist', ids, index: ids.indexOf('movie'), shuffled: false,
+    }))
+  }, ids)
+  await page.route('**/Items/other?*', route => route.fulfill({
+    json: { Id: 'other', Type: 'Movie', Name: 'Other title' },
+  }))
+  await page.goto(watch)
+  await presentedFrame(page)
+}
+
+test('repeat all wraps to the first title in a playlist', async ({ page }) => {
+  await queuedMovie(page, ['other', 'movie'])
+  await page.getByTitle('Repeat: off').click()
+  await page.locator('video').dispatchEvent('ended')
+  await expect(page).toHaveURL('/watch/other')
+})
+
+test('end of episode sleep keeps Up Next paused at zero', async ({ page }) => {
+  await queuedMovie(page, ['movie', 'other'])
+  await page.getByTitle('Playback settings').click()
+  await page.getByText('End of episode', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  const video = page.locator('video')
+  await video.evaluate((v: HTMLVideoElement) => { v.currentTime = v.duration - 0.35 })
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(page.getByText('Up next', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(watch)
+})

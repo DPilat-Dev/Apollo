@@ -12,6 +12,10 @@ services:
       - liteflix-config:/config
     environment:
       PORT: 4173
+      VITE_JELLYSEERR_TARGET: ${VITE_JELLYSEERR_TARGET:-}
+      LITEFLIX_INVITE_URL: ${LITEFLIX_INVITE_URL:-}
+      LITEFLIX_APP_SERVER_URL: ${LITEFLIX_APP_SERVER_URL:-}
+      LITEFLIX_CLASSIC_URL: ${LITEFLIX_CLASSIC_URL:-}
       # Trusted Jellyfin origin used server-side for /jf proxy and admin checks.
       JELLYFIN_TARGET: ${JELLYFIN_TARGET:-${VITE_JELLYFIN_SERVER:-}}
 

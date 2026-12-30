@@ -2,6 +2,8 @@
 // Changes such as favorites last until the preview restarts.
 type Obj = Record<string, any>
 const MIN = 60 * 10_000_000
+// All playable items use the same one-minute sample.
+const CLIP_TICKS = MIN
 // name, year, minutes, scene, colors, genres, rating, overview, episode names
 const films: any[] = [
   ['Beyond the Pines', 2024, 112, 'pines', ['#0d2f3f', '#e9a15b', '#0a1d24'], ['Adventure', 'Drama'], 8.1, 'A park ranger follows a trail that isn’t on any map, and finds the town that vanished at the end of it.'],
@@ -29,8 +31,8 @@ const user = {
 const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString()
 const cast = ['Mara Ellison', 'Theo Brandt', 'June Okafor', 'Elias Voss', 'Nadia Rahim'].map((Name, i) => (
   { Name, Id: 'p' + i, Type: 'Actor', Role: ['Wren', 'Callum', 'Dr. Osei', 'The Ferryman', 'Ines'][i] }))
-const source = (id: string, mins: number) => [{
-  Id: id, Name: '1080p', Container: 'mp4', Protocol: 'File', Type: 'Default', RunTimeTicks: mins * MIN, Bitrate: 4e6, Size: 3e9,
+const source = (id: string) => [{
+  Id: id, Name: '1080p', Container: 'mp4', Protocol: 'File', Type: 'Default', RunTimeTicks: CLIP_TICKS, Bitrate: 4e6, Size: 3e9,
   SupportsDirectPlay: true, SupportsDirectStream: true, SupportsTranscoding: false, MediaStreams: [
     { Type: 'Video', Index: 0, Codec: 'h264', Width: 1920, Height: 1080, DisplayTitle: '1080p H264 SDR', VideoRange: 'SDR', IsDefault: true },
     { Type: 'Audio', Index: 1, Codec: 'aac', Language: 'eng', Channels: 2, DisplayTitle: 'English - Stereo', IsDefault: true }],
@@ -43,7 +45,7 @@ const base = (Id: string, n: number, a: any[]): Obj => ({
 })
 films.forEach((a, i) => {
   const Id = 'film' + i
-  items.set(Id, { ...base(Id, i, a), Type: 'Movie', MediaType: 'Video', ParentId: 'movies', RunTimeTicks: a[2] * MIN, MediaSources: source(Id, a[2]), Chapters: [] })
+  items.set(Id, { ...base(Id, i, a), Type: 'Movie', MediaType: 'Video', ParentId: 'movies', RunTimeTicks: CLIP_TICKS, MediaSources: source(Id), Chapters: [] })
   art.set(Id, { t: a[0], scene: a[3], c: a[4] })
 })
 shows.forEach((a, i) => {
@@ -61,7 +63,7 @@ shows.forEach((a, i) => {
       items.set(eid, { ...base(eid, e, a), Name: s === 1 ? name : name + ', Again', Type: 'Episode', MediaType: 'Video', IndexNumber: e + 1,
         ParentIndexNumber: s, SeasonId: sid, SeasonName: 'Season ' + s, SeriesId: Id, SeriesName: a[0], SeriesPrimaryImageTag: 'x',
         ParentBackdropItemId: Id, ParentBackdropImageTags: ['x'], BackdropImageTags: [], ParentId: sid,
-        RunTimeTicks: a[2] * MIN, MediaSources: source(eid, a[2]), Chapters: [] })
+        RunTimeTicks: CLIP_TICKS, MediaSources: source(eid), Chapters: [] })
       art.set(eid, { t: '', scene: ['pines', 'sea', 'city', 'peaks'][e], c: a[4] })
     })
   }
@@ -209,7 +211,7 @@ export function answer(path: string, p: URLSearchParams, method: string, body: O
   if ((m = path.match(/^\/Persons\/(.+)/))) return { Id: 'p0', Name: decodeURIComponent(m[1]), Type: 'Person', Overview: 'A made-up actor for the preview.', ImageTags: {}, UserData: {} }
   if ((m = path.match(/^\/Shows\/(\w+)\/Seasons/))) return list([get(m[1] + 's1'), get(m[1] + 's2')].filter(Boolean))
   if ((m = path.match(/^\/Shows\/(\w+)\/Episodes/))) return list(episodes(m[1], p.get('seasonId')))
-  if ((m = path.match(/^\/Items\/(\w+)\/PlaybackInfo/))) return { PlaySessionId: 'demo', MediaSources: source(m[1], 1) }
+  if ((m = path.match(/^\/Items\/(\w+)\/PlaybackInfo/))) return { PlaySessionId: 'demo', MediaSources: source(m[1]) }
   if ((m = path.match(/^\/Items\/(\w+)\/Similar/))) { const x = get(m[1]); return list([...items.values()].filter(y => y.Type === x?.Type && y !== x)) }
   if (/^\/Items\/\w+\/(LocalTrailers|SpecialFeatures)/.test(path)) return []
   if ((m = path.match(/^\/Items\/(\w+)$/))) return get(m[1]) ?? 404

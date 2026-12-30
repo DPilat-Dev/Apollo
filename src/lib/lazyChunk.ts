@@ -15,8 +15,9 @@ const flag = {
   set: () => {
     try {
       sessionStorage.setItem(RELOAD_KEY, '1')
+      return sessionStorage.getItem(RELOAD_KEY) === '1'
     } catch {
-      /* ignore */
+      return false
     }
   },
   clear: () => {
@@ -52,8 +53,7 @@ export function lazyWithReload<
       flag.clear()
       return mod
     } catch (err) {
-      if (flag.get()) throw err
-      flag.set()
+      if (flag.get() || !flag.set()) throw err
       window.location.reload()
       // Leave the import pending; the reload replaces this document.
       return new Promise<{ default: T }>(() => {})

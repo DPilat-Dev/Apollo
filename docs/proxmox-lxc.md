@@ -38,7 +38,7 @@ apt update && apt install -y curl git ca-certificates
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt install -y nodejs
 
-adduser --system --group --home /opt/liteflix liteflix
+adduser --system --group --no-create-home --home /opt/liteflix liteflix
 git clone https://github.com/KGBos/liteflix-web.git /opt/liteflix
 cd /opt/liteflix
 
@@ -48,6 +48,7 @@ nano .env
 npm ci
 npm run build
 chown -R liteflix:liteflix /opt/liteflix
+git config --global --add safe.directory /opt/liteflix
 ```
 
 ## 3. Run it under systemd
@@ -93,14 +94,7 @@ server checkout or systemd unit. Check `journalctl -u liteflix` if startup fails
 
 Two things worth knowing if you ever do it by hand. A minimal Debian container
 has **no `sudo`**, so `sudo -u liteflix …` will not work; you are already root.
-And because the checkout is owned by `liteflix`, git refuses to operate on it as
-root until you allow it once:
-
-```bash
-git config --global --add safe.directory /opt/liteflix
-```
-
-The installer does this for you. `.env` and `liteflix.runtime.json` are gitignored,
+`.env` and `liteflix.runtime.json` are gitignored,
 so an update never overwrites your configuration.
 
 ## 5. Jellyfin connectivity

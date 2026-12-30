@@ -84,7 +84,7 @@ beforeAll(async () => {
 
   server = spawn(process.execPath, ['server/index.mjs'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), LITEFLIX_DIST: dist },
+    env: { ...process.env, PORT: String(PORT), LITEFLIX_DIST: path.relative(ROOT, dist) },
     stdio: 'ignore',
   })
 

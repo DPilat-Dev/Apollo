@@ -30,7 +30,7 @@ function sourceFiles(dir: string): string[] {
 /** Everything that puts an `aria-modal` overlay on screen, found rather than listed. */
 const DIALOGS = sourceFiles(SRC)
   .filter((file) => /dialogProps/.test(withoutComments(readFileSync(file, 'utf8'))))
-  .map((file) => path.relative(SRC, file))
+  .map((file) => path.relative(SRC, file).split(path.sep).join('/'))
   .filter((file) => file !== 'lib/useDialog.ts')
 
 /*
@@ -56,6 +56,7 @@ describe('every dialog', () => {
       'components/Modal.tsx',
       'components/ShortcutsModal.tsx',
       'components/TrailerModal.tsx',
+      'components/admin/UserEditor.tsx',
     ])
   })
 

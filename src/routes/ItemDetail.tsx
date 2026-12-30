@@ -91,7 +91,7 @@ export function ItemDetail() {
   const [trailerOpen, setTrailerOpen] = useState(false)
   const [playlistFor, setPlaylistFor] = useState<BaseItemDto | null>(null)
   const [collectionFor, setCollectionFor] = useState<BaseItemDto | null>(null)
-  const [tracks, setTracks] = useTrackSelection()
+  const [tracks, setTracks] = useTrackSelection(itemId)
 
   const isSeries = item?.Type === 'Series'
   const isSeason = item?.Type === 'Season'

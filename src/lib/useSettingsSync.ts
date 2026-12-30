@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import type { JellyfinApi } from './api'
 import {
   applySettings,
   currentSettings,
   readLastSynced,
-  useSettings,
+  subscribe,
   writeLastSynced,
   type Settings,
 } from './settings'
@@ -40,26 +40,45 @@ const PUSH_DELAY_MS = 1500
  * do about it.
  */
 export function useSettingsSync(api: JellyfinApi | null | undefined, userId: string | undefined) {
-  const settings = useSettings()
-
-  /*
-    Nothing is pushed until the pull succeeds. Otherwise the first render
-    would send this device's defaults up and overwrite the very settings it is
-    about to ask for.
-
-    State rather than a ref, and that matters: the push effect below reads this
-    on the way in and returns early until the API matches. A ref would never wake it
-    again, so a change made before the pull landed — or carried over from a
-    previous visit — would sit unsent until something else happened to move a
-    setting.
-  */
-  const [pulled, setPulled] = useState<JellyfinApi | null>(null)
-  const lastPushed = useRef<Settings | null>(null)
-
   useEffect(() => {
-    setPulled(null)
     if (!api || !userId) return
     let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let saving = false
+    let lastPushed: Settings | null = null
+
+    const schedule = () => {
+      clearTimeout(timer)
+      if (cancelled || saving) return
+      if (lastPushed && !syncedPartChanged(lastPushed, currentSettings())) return
+      timer = setTimeout(save, PUSH_DELAY_MS)
+    }
+
+    // Only one read/modify/write at a time. Recheck the latest intent after
+    // each acknowledgement, including a return to the pre-save value.
+    const save = async () => {
+      saving = true
+      const snapshot = currentSettings()
+      try {
+        const existing = await api.displayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT)
+        if (cancelled || !existing) return
+        await api.saveDisplayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT, {
+          ...existing,
+          Id: SYNC_PREFERENCES_ID,
+          Client: SYNC_CLIENT,
+          CustomPrefs: { ...(existing.CustomPrefs ?? {}), ...encodeSettings(snapshot) },
+        })
+        if (cancelled) return
+        lastPushed = snapshot
+        writeLastSynced(snapshot)
+      } catch {
+        // Keep unsaved edits local until another change or a new sync session.
+      } finally {
+        saving = false
+        if (!cancelled && syncedPartChanged(snapshot, currentSettings())) schedule()
+      }
+    }
 
     const pull = async () => {
       const prefs = await api.displayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT)
@@ -71,64 +90,17 @@ export function useSettingsSync(api: JellyfinApi | null | undefined, userId: str
         lastSynced: readLastSynced(),
       })
       if (next !== currentSettings()) applySettings(next)
-      /*
-        `lastPushed` decides whether the effect below sends anything. Leaving it
-        unset when the local copy is the newer one is what makes an unsent
-        change go out on the next load instead of being lost.
-      */
-      lastPushed.current = push ? null : next
+      lastPushed = push ? null : next
       if (!push) writeLastSynced(next)
-      setPulled(api)
+      unsubscribe = subscribe(schedule)
+      schedule()
     }
 
-    // Only a successful read can distinguish a first visit from an outage.
-    // On failure keep changes local until the next sync session.
     void pull().catch(() => {})
-
     return () => {
       cancelled = true
-    }
-  }, [api, userId])
-
-  useEffect(() => {
-    if (!api || !userId || pulled !== api) return
-    const previous = lastPushed.current
-    if (previous && !syncedPartChanged(previous, settings)) return
-
-    let cancelled = false
-    const push = () => {
-      const snapshot = currentSettings()
-      /*
-        Read before write: the route replaces the whole record rather than
-        patching it, so anything on it that Liteflix does not use has to be sent
-        back or it is blanked.
-      */
-      void api
-        .displayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT)
-        .then((existing) => {
-          if (cancelled || !existing) return
-          return api
-            .saveDisplayPreferences(SYNC_PREFERENCES_ID, SYNC_CLIENT, {
-              ...existing,
-              Id: SYNC_PREFERENCES_ID,
-              Client: SYNC_CLIENT,
-              CustomPrefs: { ...(existing.CustomPrefs ?? {}), ...encodeSettings(snapshot) },
-            })
-            // Only once the server has it: an agreement neither side reached
-            // would let the next load discard a change that never arrived.
-            .then(() => {
-              if (cancelled) return
-              lastPushed.current = snapshot
-              writeLastSynced(snapshot)
-            })
-        })
-        .catch(() => {})
-    }
-
-    const timer = setTimeout(push, PUSH_DELAY_MS)
-    return () => {
-      cancelled = true
+      unsubscribe?.()
       clearTimeout(timer)
     }
-  }, [api, userId, settings, pulled])
+  }, [api, userId])
 }

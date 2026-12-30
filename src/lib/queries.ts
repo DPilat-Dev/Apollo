@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation, useIsMutating } from '@tanstack/react-query'
 import type {
   BaseItemDto,
   LibraryOptions,
@@ -153,17 +153,24 @@ export function useBoxSets() {
   const api = useApi()
   return useQuery({
     queryKey: ['boxSets', api.userId],
-    queryFn: async () =>
-      (
-        await api.items({
+    queryFn: async () => {
+      const collections: BaseItemDto[] = []
+      let total: number
+      do {
+        const page = await api.items({
           includeItemTypes: ['BoxSet'],
           recursive: true,
           sortBy: ['SortName'],
           sortOrder: ['Ascending'],
+          startIndex: collections.length,
           limit: 100,
           fields: ['ChildCount', 'PrimaryImageAspectRatio'],
         })
-      ).Items ?? [],
+        collections.push(...(page.Items ?? []))
+        total = page.TotalRecordCount ?? collections.length
+      } while (collections.length < total)
+      return collections
+    },
     staleTime: 5 * 60 * 1000,
   })
 }
@@ -512,10 +519,29 @@ export const useUpdateUser = () =>
     api.updateUser(a.userId, a.user),
   )
 
-export const useUpdateUserPolicy = () =>
-  useUserMutation<{ userId: string; policy: UserPolicy }>((api, a) =>
-    api.updateUserPolicy(a.userId, a.policy),
-  )
+export function useUpdateUserPolicy(id: string | undefined) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const mutationKey = ['userPolicy', id]
+  // A dialog can close and reopen while its previous request is still in flight.
+  const pending = useIsMutating({ mutationKey })
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: ({ userId, policy }: { userId: string; policy: UserPolicy }) =>
+      api.updateUserPolicy(userId, policy),
+    onSuccess: async (_, { userId, policy }) => {
+      // Even if the refresh fails, the next edit must include the acknowledged flags.
+      await qc.cancelQueries({ queryKey: ['allUsers'] })
+      qc.setQueryData<UserDto[]>(['allUsers'], users =>
+        users?.map(user => user.Id === userId ? { ...user, Policy: policy } : user))
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['allUsers'] }),
+        qc.invalidateQueries({ queryKey: ['me'] }),
+      ])
+    },
+  })
+  return { mutate: mutation.mutate, isPending: mutation.isPending || pending > 0 }
+}
 
 export const useSetUserPassword = () =>
   useUserMutation<{ userId: string; password: string }>((api, a) =>
@@ -915,9 +941,7 @@ export function useApplyRemoteSearch() {
 /**
  * One page of candidate artwork.
  *
- * `placeholderData` keeps the page you are looking at on screen while the next
- * one loads. Without it the grid empties and the dialog jumps to the height of
- * a spinner, which on a slow provider is most of the time spent paging.
+ * Never expose earlier thumbnails as choices for a new image type.
  */
 export function useRemoteImages(
   itemId: string | undefined,
@@ -943,7 +967,6 @@ export function useRemoteImages(
         includeAllLanguages: opts.includeAllLanguages,
       }),
     enabled: Boolean(itemId) && enabled,
-    placeholderData: (previous) => previous,
     staleTime: 5 * 60 * 1000,
   })
 }

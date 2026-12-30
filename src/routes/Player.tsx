@@ -178,7 +178,8 @@ export function Player() {
     [],
   )
   const syncPlay = useSyncPlay()
-  const { data: requestedItem } = useItem(itemId)
+  const requested = useItem(itemId)
+  const requestedItem = requested.data
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -213,6 +214,7 @@ export function Player() {
       return resolved.Id
     },
     enabled: Boolean(requestedItem),
+    gcTime: 0,
     staleTime: Infinity,
     retry: false,
   })
@@ -243,10 +245,10 @@ export function Player() {
     implementation detail of "what are we playing"; the screen only needs the
     answer, so they are folded together here rather than at each use.
   */
-  const lookupLoading = playableId.isLoading || playableItem.isLoading || awaitingFreshItem
-  const lookupFetching = playableId.isFetching || playableItem.isFetching
+  const lookupLoading = requested.isLoading || playableId.isLoading || playableItem.isLoading || awaitingFreshItem
+  const lookupFetching = requested.isFetching || playableId.isFetching || playableItem.isFetching
   // A failed background refresh is no reason to cover a film that is playing.
-  const lookupError = playableId.error ?? (item ? null : playableItem.error) ?? null
+  const lookupError = (!requestedItem ? requested.error : null) ?? playableId.error ?? (item ? null : playableItem.error) ?? null
 
   /*
     Track selection. Changing any of these re-resolves the stream, because the
@@ -310,6 +312,15 @@ export function Player() {
   const resumeTargetRef = useRef(0)
   /** The position to hand to another copy of the title being played. */
   const carriedRef = useRef<{ itemId: string; seconds: number } | null>(null)
+  // Reset before negotiating the next item, even if it is already cached.
+  // A smaller-copy handoff has already matched the audio by language.
+  const [trackOwner, setTrackOwner] = useState(itemId)
+  if (trackOwner !== itemId) {
+    setTrackOwner(itemId)
+    if (carriedRef.current?.itemId !== itemId) setAudioIndex(numberParam('audio'))
+    setBurnedSubIndex(undefined)
+    setTextTrackIndex(null)
+  }
   if (item?.Id && seededForRef.current !== item.Id) {
     seededForRef.current = item.Id
     const saved = item.UserData?.PlaybackPositionTicks
@@ -487,7 +498,7 @@ export function Player() {
     const remembered = recallSubtitleChoice(subtitleMemoryKey(item))
     const turnedOff =
       showing == null &&
-      (subtitleShownRef.current === from.Id || remembered?.kind === 'off')
+      (numberParam('subtitle') === -1 || subtitleShownRef.current === from.Id || remembered?.kind === 'off')
     if (turnedOff) autoPickedRef.current = to?.Id ?? undefined
     const subtitle = turnedOff
       ? undefined
@@ -586,10 +597,13 @@ export function Player() {
     [currentTime, offset],
   )
 
+  // Negotiation alone does not establish a position. A failed load must
+  // never send a zero start/progress/stop over the saved resume point.
+  const [playingPlan, setPlayingPlan] = useState<StreamPlan | null>(null)
   const { reportNow: reportPositionNow } = useProgressReporter({
     api,
     itemId: item?.Id ?? undefined,
-    plan,
+    plan: playingPlan === plan ? plan : null,
     positionSeconds: livePosition,
     paused,
     // Whichever way the track is reaching the screen, it is the same choice.
@@ -638,22 +652,26 @@ export function Player() {
     Pausing locally rather than through SyncPlay on purpose: one person falling
     asleep should not stop everyone else's watch party.
   */
+  const [sleepStopped, setSleepStopped] = useState<string | null>(null)
   const sleep = useSleepTimer({
     itemId: item?.Id ?? null,
     positionSeconds: absoluteTime,
     durationSeconds: absoluteDuration,
-    onFire: () => videoRef.current?.pause(),
+    onFire: () => {
+      setSleepStopped(item?.Id ?? null)
+      videoRef.current?.pause()
+    },
   })
-  const sleepBlocksAutoplay = sleep.status.blocksAutoplay
+  const sleepBlocksAutoplay = sleep.status.blocksAutoplay || sleepStopped === item?.Id
   const sleepFire = sleep.fire
 
   /** Re-resolve the stream from where we are now, not from the start. */
   const reloadFrom = useCallback(
     (apply: () => void) => {
-      resumeTargetRef.current = absoluteTime
+      if (plan && playingPlan === plan) resumeTargetRef.current = livePosition()
       apply()
     },
-    [absoluteTime],
+    [livePosition, plan, playingPlan],
   )
 
   // ------------------------------------------------------------ attach media
@@ -685,6 +703,8 @@ export function Player() {
     }
     const onPlaying = () => {
       started = true
+      setPlayingPlan(plan)
+      setSleepStopped(null)
       window.clearTimeout(startupTimer)
     }
     const onError = () => {
@@ -1105,7 +1125,10 @@ export function Player() {
         on the countdown covers the item whose reported runtime is a second or
         two longer than the media, where the remainder never quite reaches zero.
       */
-      if (sleepBlocksAutoplay) return sleepFire()
+      if (sleepBlocksAutoplay) {
+        if (sleepStopped !== item.Id) sleepFire()
+        return
+      }
       if (repeat === 'one') {
         video.currentTime = 0
         void video.play().catch(() => {})
@@ -1114,13 +1137,21 @@ export function Player() {
       if (nextId && (repeat === 'all' || settings.autoplayNext)) return goToId(nextId)
       // End of the series with repeat-all on: wrap to the first episode.
       if (repeat === 'all' && !nextId) {
+        const activeQueue = queueFor(item.Id ?? undefined)
+        if (activeQueue) {
+          const first = activeQueue.ids[0]
+          if (first !== item.Id) return goToId(first)
+          video.currentTime = 0
+          void video.play().catch(() => {})
+          return
+        }
         goTo(await resolveFirstEpisode(api, item).catch(() => null))
       }
     }
 
     video.addEventListener('ended', onEnded)
     return () => video.removeEventListener('ended', onEnded)
-  }, [api, item, repeat, settings.autoplayNext, nextId, goTo, goToId, sleepBlocksAutoplay, sleepFire])
+  }, [api, item, repeat, settings.autoplayNext, nextId, goTo, goToId, sleepBlocksAutoplay, sleepFire, sleepStopped])
 
   // --------------------------------------------------------------- controls
 
@@ -1873,10 +1904,14 @@ export function Player() {
   */
   const retryPlayback = useCallback(() => {
     setError(null)
-    if (playableId.isError) void playableId.refetch()
+    if (!requestedItem && requested.isError) void requested.refetch()
+    else if (playableId.isError) void playableId.refetch()
     else if (playableItem.isError) void playableItem.refetch()
-    else void streamQuery.refetch()
-  }, [playableId, playableItem, streamQuery])
+    else {
+      if (plan && playingPlan === plan) resumeTargetRef.current = livePosition()
+      void streamQuery.refetch()
+    }
+  }, [requestedItem, requested, playableId, playableItem, streamQuery, plan, playingPlan, livePosition])
 
   /*
     A refetch of a query that is already in error keeps `status: 'error'`, so

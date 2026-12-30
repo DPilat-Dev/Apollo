@@ -7,7 +7,7 @@ import { Row } from '../components/Row'
 
 type ItemQuery = {
   data?: BaseItemDto[]
-  isFetchedAfterMount: boolean
+  isFetched: boolean
   isSuccess: boolean
   isFetching: boolean
   dataUpdatedAt: number
@@ -16,7 +16,7 @@ type ItemQuery = {
 const QUERY_LIFETIME = 5 * 60_000
 
 function fresh(query: ItemQuery) {
-  return query.isFetchedAfterMount && query.isSuccess && !query.isFetching && Date.now() - query.dataUpdatedAt < QUERY_LIFETIME
+  return query.isFetched && query.isSuccess && !query.isFetching && Date.now() - query.dataUpdatedAt < QUERY_LIFETIME
     ? query.data ?? [] : []
 }
 

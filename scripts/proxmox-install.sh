@@ -84,7 +84,7 @@ step "Container"
 ask CTID       "Container ID"        "$next_ctid"
 ask CT_HOSTNAME "Hostname"           "liteflix"
 ask CORES      "CPU cores"           "1"
-ask RAM        "Memory (MB, allow 2048 for local builds)" "512"
+ask RAM        "Memory (MB, allow 2048 for local builds)" "2048"
 ask DISK       "Disk (GB)"           "4"
 
 # Only offer storages that can actually hold a container rootfs.
@@ -119,6 +119,9 @@ ask_yes_no START_ON_BOOT "Start on boot? (yes/no)"    "yes"
 [[ "$CTID" =~ ^[0-9]+$ ]] || die "Container ID must be a number."
 pct status "$CTID" >/dev/null 2>&1 && die "Container $CTID already exists. Pick another ID."
 [[ "$CORES" =~ ^[0-9]+$ && "$RAM" =~ ^[0-9]+$ && "$DISK" =~ ^[0-9]+$ ]] || die "Cores, memory and disk must be numbers."
+if (( 10#$RAM < 2048 )); then
+  warn "The local build may run out of memory with ${RAM} MB. We recommend at least 2048 MB."
+fi
 [[ "$PORT" =~ ^[0-9]+$ ]] || die "Port must be a number."
 if [[ -z "${JELLYFIN_URL:-}" ]]; then
   die "A Jellyfin address is required — e.g. http://192.168.1.23:8096 or https://jellyfin.example.com"
@@ -260,7 +263,7 @@ run "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1 &
 ok "node $(run 'node -v' | tr -d '\r')"
 
 step "Installing Liteflix"
-run "adduser --system --group --home /opt/liteflix liteflix >/dev/null 2>&1 || true"
+run "adduser --system --group --no-create-home --home /opt/liteflix liteflix"
 # Install exactly the commit inspected before creating the container.
 pct exec "$CTID" -- git clone -q --no-checkout -- "$REPO" /opt/liteflix
 pct exec "$CTID" -- git -C /opt/liteflix -c advice.detachedHead=false checkout --quiet --detach "$TARGET"
@@ -277,7 +280,7 @@ pct exec "$CTID" -- node -e '
 ' -- "$JELLYFIN_URL" "$JELLYSEERR_URL"
 
 info "building (this takes a couple of minutes) …"
-run "cd /opt/liteflix && npm ci --silent >/dev/null 2>&1 && npm run build >/dev/null 2>&1"
+run "cd /opt/liteflix && npm ci --silent >/dev/null 2>&1 && npm run build"
 run "chown -R liteflix:liteflix /opt/liteflix"
 # The checkout is owned by the service account, so root — the only account in
 # a minimal container — cannot run git against it until this is set.

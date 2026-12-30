@@ -1,3 +1,4 @@
+import { useSettings } from '../lib/settings'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MediaCard } from '../components/MediaCard'
@@ -17,7 +18,7 @@ export function Search() {
 }
 
 function SearchResults({ term }: { term: string }) {
-  const [filter, setFilter] = useState<Filter>('all')
+  const [selected, setFilter] = useState<Filter>('all')
 
   const groups = useSearchByLibrary(term)
   /*
@@ -29,7 +30,8 @@ function SearchResults({ term }: { term: string }) {
   const views = useViews()
   const viewsFailed = views.isError && !views.data
   const seerr = useJellyseerrSession()
-  const seerrAvailable = Boolean(seerr.data?.reachable)
+  const seerrAvailable = useSettings().jellyseerrEnabled && Boolean(seerr.data?.reachable)
+  const filter = selected === 'jellyseerr' && !seerrAvailable ? 'all' : selected
 
   const found = groups.data ?? []
   const totalInLibrary = found.reduce((n, g) => n + g.items.length, 0)
