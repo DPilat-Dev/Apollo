@@ -65,7 +65,7 @@ export function UserEditor({ user, currentUserId, onClose }: Props) {
   const togglePolicy = (key: PolicyKey) => {
     if (!policy || !userId) return
     setNotice(null)
-    updatePolicy.mutate({ userId, policy: { ...policy, [key]: !policy[key] } }, { onError: fail })
+    updatePolicy.mutate({ userId, key, value: !policy[key] }, { onError: fail })
   }
 
   const saveName = () => {

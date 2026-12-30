@@ -199,10 +199,12 @@ test('the editor traps focus and consecutive changes preserve acknowledged flags
   })
   const changes: boolean[][] = []
   await page.route('**/Users/Alice/Policy', route => {
-    const policy = route.request().postDataJSON()
+    expect(route.request().method()).toBe('PATCH')
+    const { key, value } = route.request().postDataJSON()
+    const policy = { ...users[0].Policy, [key]: value }
     changes.push([policy.EnableRemoteAccess, policy.EnableContentDownloading])
     users[0].Policy = policy
-    return route.fulfill({ status: 204 })
+    return route.fulfill({ json: policy })
   })
   await signIn(page)
   await page.getByRole('link', { name: 'Open dashboard' }).click()

@@ -527,9 +527,9 @@ export function useUpdateUserPolicy(id: string | undefined) {
   const pending = useIsMutating({ mutationKey })
   const mutation = useMutation({
     mutationKey,
-    mutationFn: ({ userId, policy }: { userId: string; policy: UserPolicy }) =>
-      api.updateUserPolicy(userId, policy),
-    onSuccess: async (_, { userId, policy }) => {
+    mutationFn: ({ userId, key, value }: { userId: string; key: keyof UserPolicy; value: boolean }) =>
+      api.updateUserPolicy(userId, key, value),
+    onSuccess: async (policy, { userId }) => {
       // Even if the refresh fails, the next edit must include the acknowledged flags.
       await qc.cancelQueries({ queryKey: ['allUsers'] })
       qc.setQueryData<UserDto[]>(['allUsers'], users =>

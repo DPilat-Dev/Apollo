@@ -157,7 +157,7 @@ git clone --bare --quiet -- "$REPO" "$probe"
 pushd "$probe" >/dev/null
 # Both scripts run standalone. Check the candidate tree, never the running copy.
 compatible_release() {
-  git cat-file -e "$1:liteflix.service" 2>/dev/null &&
+  git grep -q '^StateDirectory=liteflix$' "$1" -- liteflix.service &&
     git grep -q -E "['\"]/jf(/|['\"])" "$1" -- server/index.mjs
 }
 
@@ -180,7 +180,7 @@ fi
 
 TARGET=$(git rev-parse --verify --quiet --end-of-options "${refspec}^{commit}") ||
   die "No such tag or branch: $REF"
-compatible_release "$TARGET" || die "$REF lacks liteflix.service or the /jf proxy. Set REF=main to install the development branch explicitly."
+compatible_release "$TARGET" || die "$REF lacks an isolated service state directory or the /jf proxy. Set REF=main to install the development branch explicitly."
 popd >/dev/null
 rm -rf "$probe"
 trap - EXIT
@@ -269,22 +269,21 @@ pct exec "$CTID" -- git clone -q --no-checkout -- "$REPO" /opt/liteflix
 pct exec "$CTID" -- git -C /opt/liteflix -c advice.detachedHead=false checkout --quiet --detach "$TARGET"
 ok "on ${REF}"
 
+run "install -d -m 0750 -o liteflix -g liteflix /var/lib/liteflix"
 # The systemd service reads this address on startup. Keep input out of shell code.
 pct exec "$CTID" -- node -e '
-  const { writeFileSync } = require("node:fs")
+  const { writeFileSync, chownSync, statSync } = require("node:fs")
   const [jellyfin, jellyseerrTarget] = process.argv.slice(1)
   writeFileSync("/opt/liteflix/.env", "JELLYFIN_TARGET=" + JSON.stringify(jellyfin) + "\n")
   if (jellyseerrTarget) {
-    writeFileSync("/opt/liteflix/liteflix.runtime.json", JSON.stringify({ jellyseerrTarget }, null, 2) + "\n")
+    writeFileSync("/var/lib/liteflix/liteflix.runtime.json", JSON.stringify({ jellyseerrTarget }, null, 2) + "\n")
+    const { uid, gid } = statSync("/var/lib/liteflix")
+    chownSync("/var/lib/liteflix/liteflix.runtime.json", uid, gid)
   }
 ' -- "$JELLYFIN_URL" "$JELLYSEERR_URL"
 
 info "building (this takes a couple of minutes) …"
 run "cd /opt/liteflix && npm ci --silent >/dev/null 2>&1 && npm run build"
-run "chown -R liteflix:liteflix /opt/liteflix"
-# The checkout is owned by the service account, so root — the only account in
-# a minimal container — cannot run git against it until this is set.
-run "git config --global --add safe.directory /opt/liteflix"
 ok "built"
 
 step "Setting up the service"
@@ -312,7 +311,7 @@ cat <<DONE
 
   ${DIM}Config lives in the container:${RESET}
     /opt/liteflix/.env                  Jellyfin address read on startup
-    /opt/liteflix/liteflix.runtime.json   Jellyseerr address, editable in the dashboard
+    /var/lib/liteflix/liteflix.runtime.json   Jellyseerr address, editable in the dashboard
 
   ${DIM}Manage:${RESET}
     pct enter ${CTID}

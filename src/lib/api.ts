@@ -1170,11 +1170,29 @@ export class JellyfinApi {
     })
   }
 
-  updateUserPolicy(userId: string, policy: UserPolicy) {
-    return this.request<void>(`/Users/${userId}/Policy`, {
-      method: 'POST',
-      body: JSON.stringify(policy),
-    })
+  updateUserPolicy(userId: string, key: keyof UserPolicy, value: boolean) {
+    const path = `/Users/${encodeURIComponent(userId)}`
+    if (this.server === window.location.origin + '/jf') {
+      return this.request<UserPolicy>(path + '/Policy', {
+        method: 'PATCH',
+        body: JSON.stringify({ key, value }),
+      })
+    }
+
+    // Direct development connections bypass the Liteflix server.
+    const save = async () => {
+      const user = await this.request<UserDto>(path, { cache: 'no-store' })
+      if (user.Id !== userId || !user.Policy) throw new Error('User policy unavailable')
+      const policy = { ...user.Policy, [key]: value }
+      await this.request<void>(path + '/Policy', {
+        method: 'POST',
+        body: JSON.stringify(policy),
+      })
+      return policy
+    }
+    return navigator.locks
+      ? navigator.locks.request(`policy:${this.server}:${userId}`, save)
+      : save()
   }
 
   /**

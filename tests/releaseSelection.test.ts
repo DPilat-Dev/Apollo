@@ -37,7 +37,7 @@ it.each(['install', 'update'])('%s checks the release tree before making changes
     writeFileSync(join(repo, 'apollo.service'), 'legacy')
     writeFileSync(join(repo, 'server/index.mjs'), 'legacy')
     commit('v1.19.4')
-    writeFileSync(join(repo, 'liteflix.service'), 'liteflix')
+    writeFileSync(join(repo, 'liteflix.service'), 'StateDirectory=liteflix')
     commit('v1.18.0')
     execFileSync('git', ['clone', '-q', repo, checkout])
     const missing = select()
@@ -48,7 +48,7 @@ it.each(['install', 'update'])('%s checks the release tree before making changes
     writeFileSync(join(repo, 'server/index.mjs'), "if (url.startsWith('/jf/')) proxyJellyfin()")
     rmSync(join(repo, 'liteflix.service'))
     commit('v1.17.0')
-    writeFileSync(join(repo, 'liteflix.service'), 'liteflix')
+    writeFileSync(join(repo, 'liteflix.service'), 'StateDirectory=liteflix')
     commit('v1.9.0')
     git('tag', 'v2.0.0-rc.1')
     git('tag', '-a', 'v1.10.0', '-m', 'compatible')
@@ -69,4 +69,14 @@ it.each(['install', 'update'])('%s checks the release tree before making changes
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('pins both release builds to the tag and checks the artifact commit before building the image', () => {
+  const workflow = readFileSync('.github/workflows/release.yml', 'utf8')
+  expect(workflow.match(/ref: refs\/tags\/\$\{\{ env.TAG \}\}/g)).toHaveLength(2)
+  expect(workflow).toContain('commit: ${{ steps.source.outputs.commit }}')
+  expect(workflow).toContain('ARTIFACT_COMMIT: ${{ needs.attach.outputs.commit }}')
+  const guard = workflow.indexOf('test "$(git rev-parse HEAD)" = "$ARTIFACT_COMMIT"')
+  expect(guard).toBeGreaterThan(0)
+  expect(guard).toBeLessThan(workflow.indexOf('docker buildx build'))
 })

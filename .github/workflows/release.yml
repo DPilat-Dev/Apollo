@@ -25,6 +25,8 @@ permissions: {}
 
 jobs:
   attach:
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     runs-on: ubuntu-latest
@@ -33,7 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -98,8 +103,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
+      - name: Verify the tag still points to the artifact commit
+        env:
+          ARTIFACT_COMMIT: ${{ needs.attach.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$ARTIFACT_COMMIT"
 
       - name: Check that the tag matches the app version
         run: |

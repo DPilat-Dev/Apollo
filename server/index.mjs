@@ -9,6 +9,7 @@ import https from 'node:https'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { getTrustedJellyfinServer, handleConfigRequest, proxyJellyseerr, readConfig } from './runtime.mjs'
+import { patchPolicy } from './policy.mjs'
 import { wantsSpaFallback, contentTypeFor, pickVariant } from './static.mjs'
 
 const PORT = Number(process.env.PORT ?? 4173)
@@ -112,6 +113,11 @@ async function proxyJellyfin(req, res) {
   if (!base) {
     res.writeHead(503)
     res.end('Jellyfin is not configured')
+    return true
+  }
+  const policy = /^\/Users\/([a-z0-9-]+)\/Policy$/i.exec(stripped)
+  if (req.method === 'PATCH' && policy) {
+    await patchPolicy(req, res, base, policy[1])
     return true
   }
   const target = new URL(base + stripped)
